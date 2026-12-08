@@ -3,6 +3,7 @@
   photos: [],
   activeSubmenuId: 'all', // 'all' = Geral
   currentPhoto: null,
+  editingPhotoId: null,
 };
 
 const els = {
@@ -45,6 +46,7 @@ const els = {
   lightboxTitle: document.getElementById('lightboxTitle'),
   lightboxDesc: document.getElementById('lightboxDesc'),
   lightboxDate: document.getElementById('lightboxDate'),
+  btnEditPhoto: document.getElementById('btnEditPhoto'),
   btnDeletePhoto: document.getElementById('btnDeletePhoto'),
   toast: document.getElementById('toast'),
 };
@@ -69,7 +71,7 @@ function showToast(message, type) {
 async function api(url, options) {
   const res = await fetch(url, options);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || data.erro || 'Erro na requisi??o.');
+  if (!res.ok) throw new Error(data.error || data.erro || 'Erro na requisição.');
   return data;
 }
 
@@ -142,8 +144,8 @@ function renderSubmenuSelect() {
 
 function renderPhotoCard(p) {
   const tag = p.submenu_nome ? escapeHtml(p.submenu_nome) : "Geral";
-  const title = escapeHtml(p.titulo || "Sem titulo");
-  const desc = escapeHtml(p.descricao || "Sem descricao.");
+  const title = escapeHtml(p.titulo || "Sem título");
+  const desc = escapeHtml(p.descricao || "Sem descrição.");
   const img = escapeHtml(p.imagem_url || "");
   return `
       <article class="g-card" data-photo-id="${escapeHtml(p.id)}" tabindex="0" role="button" aria-label="Abrir foto ${title}">
@@ -248,9 +250,33 @@ function closeSubmenusModal() {
   closeModal(els.submenusModal);
 }
 
-function openPostarFotoModal() {
+function openPostarFotoModal(photo) {
   renderSubmenuSelect();
   setFeedback('', '');
+  if (photo && photo.id) {
+    state.editingPhotoId = Number(photo.id);
+    if (els.photoTitle) els.photoTitle.value = photo.titulo || '';
+    if (els.photoDesc) els.photoDesc.value = photo.descricao || '';
+    if (els.photoSubmenu) els.photoSubmenu.value = photo.submenu_id ? String(photo.submenu_id) : '';
+    if (els.photoPreview && photo.imagem_url) {
+      els.photoPreview.src = photo.imagem_url;
+      if (els.photoPreviewWrap) els.photoPreviewWrap.classList.add('show');
+    }
+    if (els.photoFile) els.photoFile.value = '';
+    const titleEl = document.querySelector('#postarFotoModal .g-modal-title');
+    if (titleEl) titleEl.textContent = 'Editar postagem';
+    const eyebrow = document.querySelector('#postarFotoModal .g-eyebrow');
+    if (eyebrow) eyebrow.textContent = 'Edição';
+    if (els.btnPublish) els.btnPublish.textContent = 'Salvar alterações';
+  } else {
+    state.editingPhotoId = null;
+    resetPhotoForm();
+    const titleEl = document.querySelector('#postarFotoModal .g-modal-title');
+    if (titleEl) titleEl.textContent = 'Postar foto';
+    const eyebrow = document.querySelector('#postarFotoModal .g-eyebrow');
+    if (eyebrow) eyebrow.textContent = 'Nova publicação';
+    if (els.btnPublish) els.btnPublish.textContent = 'Publicar Foto';
+  }
   openModal(els.postarFotoModal);
 }
 
@@ -291,6 +317,12 @@ function resetPhotoForm() {
   if (els.photoSubmenuSearch) els.photoSubmenuSearch.value = '';
   renderSubmenuSelect();
   setFeedback('', '');
+  state.editingPhotoId = null;
+  const titleEl = document.querySelector('#postarFotoModal .g-modal-title');
+  if (titleEl) titleEl.textContent = 'Postar foto';
+  const eyebrow = document.querySelector('#postarFotoModal .g-eyebrow');
+  if (eyebrow) eyebrow.textContent = 'Nova publicação';
+  if (els.btnPublish) { els.btnPublish.disabled = false; els.btnPublish.textContent = 'Publicar Foto'; }
 }
 
 async function handleCreateSubmenu() {
@@ -331,28 +363,36 @@ async function handlePublishPhoto(e) {
   const titulo = String((els.photoTitle && els.photoTitle.value) || '').trim();
   const submenuId = String((els.photoSubmenu && els.photoSubmenu.value) || '').trim();
   const descricao = String((els.photoDesc && els.photoDesc.value) || '').trim();
+  const isEdit = Boolean(state.editingPhotoId);
 
-  if (!file) { setFeedback('Selecione uma imagem.', 'error'); return; }
-  if (!titulo) { setFeedback('Informe o t?tulo da foto.', 'error'); return; }
+  if (!isEdit && !file) { setFeedback('Selecione uma imagem.', 'error'); return; }
+  if (!titulo) { setFeedback('Informe o título da foto.', 'error'); return; }
 
   const fd = new FormData();
-  fd.append('imagem', file);
+  if (file) fd.append('imagem', file);
   fd.append('titulo', titulo);
   fd.append('submenu_id', submenuId);
   fd.append('descricao', descricao);
 
-  if (els.btnPublish) { els.btnPublish.disabled = true; els.btnPublish.textContent = 'Publicando...'; }
+  if (els.btnPublish) { els.btnPublish.disabled = true; els.btnPublish.textContent = isEdit ? 'Salvando...' : 'Publicando...'; }
   try {
-    await api('/api/galeria/fotos', { method: 'POST', body: fd });
+    if (isEdit) {
+      await api(`/api/galeria/fotos/${state.editingPhotoId}`, { method: 'PUT', body: fd });
+      showToast('Postagem atualizada.', 'success');
+    } else {
+      await api('/api/galeria/fotos', { method: 'POST', body: fd });
+      showToast('Foto publicada.', 'success');
+    }
+    const wasEditing = isEdit;
     resetPhotoForm();
+    closePostarFotoModal();
+    if (wasEditing) closeLightbox();
     await refreshAll();
-    setFeedback('Foto publicada com sucesso.', 'success');
-    showToast('Foto publicada.', 'success');
   } catch (err) {
-    setFeedback(err.message || 'Erro ao publicar.', 'error');
+    setFeedback(err.message || (isEdit ? 'Erro ao salvar.' : 'Erro ao publicar.'), 'error');
     showToast(err.message, 'error');
   } finally {
-    if (els.btnPublish) { els.btnPublish.disabled = false; els.btnPublish.textContent = 'Publicar Foto'; }
+    if (els.btnPublish) { els.btnPublish.disabled = false; els.btnPublish.textContent = state.editingPhotoId ? 'Salvar alterações' : 'Publicar Foto'; }
   }
 }
 
@@ -374,15 +414,15 @@ function bindEvents() {
   if (els.btnOpenSubmenus) els.btnOpenSubmenus.addEventListener('click', openSubmenusModal);
   if (els.closeSubmenusModal) els.closeSubmenusModal.addEventListener('click', closeSubmenusModal);
   if (els.btnCancelSubmenus) els.btnCancelSubmenus.addEventListener('click', closeSubmenusModal);
-  if (els.submenusModal) els.submenusModal.addEventListener('click', (e) => { if (e.target === els.submenusModal) closeSubmenusModal(); });
+  if (els.submenusModal) els.submenusModal.addEventListener('click', (e) => { if (e.target === els.submenusModal) { /* bloqueado: fechar só pelo X/botão */ } });
 
-  if (els.btnOpenPostarFoto) els.btnOpenPostarFoto.addEventListener('click', openPostarFotoModal);
+  if (els.btnOpenPostarFoto) els.btnOpenPostarFoto.addEventListener('click', () => openPostarFotoModal());
   if (els.closePostarFotoModal) els.closePostarFotoModal.addEventListener('click', closePostarFotoModal);
   if (els.btnCancelPostarFoto) els.btnCancelPostarFoto.addEventListener('click', closePostarFotoModal);
-  if (els.postarFotoModal) els.postarFotoModal.addEventListener('click', (e) => { if (e.target === els.postarFotoModal) closePostarFotoModal(); });
+  if (els.postarFotoModal) els.postarFotoModal.addEventListener('click', (e) => { if (e.target === els.postarFotoModal) { /* bloqueado: fechar só pelo X/botão */ } });
 
   if (els.closeLightbox) els.closeLightbox.addEventListener('click', closeLightbox);
-  if (els.lightboxModal) els.lightboxModal.addEventListener('click', (e) => { if (e.target === els.lightboxModal) closeLightbox(); });
+  if (els.lightboxModal) els.lightboxModal.addEventListener('click', (e) => { if (e.target === els.lightboxModal) { /* bloqueado: fechar só pelo X/botão */ } });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeLightbox(); closeSubmenusModal(); closePostarFotoModal(); }
@@ -437,6 +477,12 @@ function bindEvents() {
 
   if (els.photoForm) els.photoForm.addEventListener('submit', handlePublishPhoto);
   if (els.btnDeletePhoto) els.btnDeletePhoto.addEventListener('click', handleDeletePhoto);
+  if (els.btnEditPhoto) els.btnEditPhoto.addEventListener('click', () => {
+    if (!state.currentPhoto) return;
+    const photo = state.currentPhoto;
+    closeLightbox();
+    openPostarFotoModal(photo);
+  });
 
   if (els.photoFeed) {
     els.photoFeed.addEventListener('click', (e) => {

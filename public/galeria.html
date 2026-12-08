@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vitrine de Fotos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/galeria.css">
+</head>
+<body class="page-galeria">
+  <header class="site-topbar">
+    <div class="site-topbar-inner">
+      <nav class="site-nav" aria-label="NavegaÃ§Ã£o principal">
+        <a class="site-nav-link" href="/index.html">Receitas</a>
+        <a class="site-nav-link is-active" href="/galeria.html" aria-current="page">Vitrine de Fotos</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="g-hero">
+    <div class="g-hero-inner">
+      <div>
+        <p class="g-eyebrow">PORTFÓLIO &amp; VITRINE</p>
+        <h1>Vitrine de <span>Fotos</span></h1>
+        <p class="g-hero-sub">Mostre seus trabalhos por categoria, em um feed limpo estilo Instagram.</p>
+      </div>
+      <div class="g-hero-actions">
+        <button class="g-btn g-btn-secondary" id="btnOpenSubmenus" type="button">Configurar Submenus</button>
+        <button class="g-btn g-btn-primary" id="btnOpenPostarFoto" type="button">+ Postar Foto</button>
+      </div>
+    </div>
+  </section>
+
+  <main class="g-layout">
+    <aside class="g-sidebar">
+      <div class="g-sidebar-head">
+        <h2 class="g-sidebar-title">Submenus</h2>
+        <p class="g-sidebar-sub">Filtre o feed por categoria.</p>
+      </div>
+      <nav class="g-submenu-list" id="submenuList" aria-label="Submenus">
+      </nav>
+    </aside>
+
+    <section class="g-feed-wrap">
+      <div class="g-feed-head">
+        <div>
+          <h2 class="g-feed-title" id="feedTitle">Geral</h2>
+          <p class="g-feed-sub" id="feedSub">Todas as fotos publicadas</p>
+        </div>
+        <div class="g-feed-count"><span id="photoCount">0</span> fotos</div>
+      </div>
+
+      <div class="g-feed" id="photoFeed"></div>
+      <div class="g-empty" id="emptyState">
+        <div class="g-empty-icon">&#128247;</div>
+        <h3>Nenhuma foto por aqui</h3>
+        <p>Publique a primeira foto em <strong>+ Postar Foto</strong>.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Lightbox / detalhes da foto -->
+  <div class="g-modal-overlay" id="lightboxModal">
+    <div class="g-lightbox" role="dialog" aria-modal="true" aria-label="Detalhes da foto">
+      <button class="g-modal-close" id="closeLightbox" aria-label="Fechar" type="button">&times;</button>
+      <div class="g-lightbox-media">
+        <img id="lightboxImage" alt="">
+      </div>
+      <div class="g-lightbox-body">
+        <p class="g-tag" id="lightboxSubmenu"></p>
+        <h2 class="g-lightbox-title" id="lightboxTitle"></h2>
+        <p class="g-lightbox-desc" id="lightboxDesc"></p>
+        <div class="g-lightbox-footer">
+          <span class="g-lightbox-date" id="lightboxDate"></span>
+          <button class="g-btn g-btn-danger g-btn-sm" id="btnDeletePhoto" type="button">Excluir postagem</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Configurar Submenus -->
+  <div class="g-modal-overlay" id="submenusModal">
+    <div class="g-modal" role="dialog" aria-modal="true" aria-label="Configurar submenus">
+      <button class="g-modal-close" id="closeSubmenusModal" aria-label="Fechar" type="button">&times;</button>
+      <div class="g-modal-body">
+        <p class="g-eyebrow">Configuração</p>
+        <h2 class="g-modal-title">Submenus</h2>
+
+        <section class="g-section">
+          <h3 class="g-section-title">Criar submenu</h3>
+          <p class="g-hint">Ex.: Festa Infantil, Super-Heróis, Casamentos...</p>
+          <div class="g-inline-form">
+            <input type="text" id="submenuNameInput" class="g-input" placeholder="Nome do novo submenu" maxlength="60">
+            <button class="g-btn g-btn-secondary" id="btnCreateSubmenu" type="button">Criar Submenu</button>
+          </div>
+          <div class="g-submenu-manage" id="submenuManageList"></div>
+        </section>
+
+        <div class="g-form-actions">
+          <button type="button" class="g-btn g-btn-ghost" id="btnCancelSubmenus">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Postar Foto -->
+  <div class="g-modal-overlay" id="postarFotoModal">
+    <div class="g-modal" role="dialog" aria-modal="true" aria-label="Postar nova foto">
+      <button class="g-modal-close" id="closePostarFotoModal" aria-label="Fechar" type="button">&times;</button>
+      <div class="g-modal-body">
+        <p class="g-eyebrow">Nova publicação</p>
+        <h2 class="g-modal-title">Postar foto</h2>
+
+        <section class="g-section">
+          <form id="photoForm" class="g-form" novalidate>
+            <div class="g-field">
+              <label class="g-label" for="photoFile">Imagem</label>
+              <input type="file" id="photoFile" class="g-input g-input-file" accept="image/*">
+              <div class="g-preview-wrap" id="photoPreviewWrap">
+                <img id="photoPreview" class="g-preview" alt="Pré-visualização">
+              </div>
+            </div>
+
+            <div class="g-field">
+              <label class="g-label" for="photoTitle">Título da foto</label>
+              <input type="text" id="photoTitle" class="g-input" placeholder="Ex.: Bolo do Homem-Aranha" maxlength="120">
+            </div>
+
+            <div class="g-field">
+              <label class="g-label" for="photoSubmenuSearch">Submenu</label>
+              <input type="text" id="photoSubmenuSearch" class="g-input" placeholder="Buscar submenu..." autocomplete="off">
+              <select id="photoSubmenu" class="g-input g-select" size="5"></select>
+              <p class="g-hint">Selecione um submenu na lista (ou deixe em &quot;Geral&quot;).</p>
+            </div>
+
+            <div class="g-field">
+              <label class="g-label" for="photoDesc">Descrição da foto</label>
+              <textarea id="photoDesc" class="g-input g-textarea" rows="5" placeholder="Conte os detalhes desta foto..."></textarea>
+            </div>
+
+            <div class="g-form-actions">
+              <button type="button" class="g-btn g-btn-ghost" id="btnCancelPostarFoto">Cancelar</button>
+              <button type="submit" class="g-btn g-btn-primary" id="btnPublish">Publicar Foto</button>
+            </div>
+            <p class="g-form-feedback" id="formFeedback"></p>
+          </form>
+        </section>
+      </div>
+    </div>
+  </div>
+  <div class="g-toast" id="toast"></div>
+
+  <script src="/galeria.js"></script>
+</body>
+</html>
+
+
+

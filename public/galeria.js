@@ -1,0 +1,472 @@
+﻿const state = {
+  submenus: [],
+  photos: [],
+  activeSubmenuId: 'all', // 'all' = Geral
+  currentPhoto: null,
+};
+
+const els = {
+  submenuList: document.getElementById('submenuList'),
+  submenuManageList: document.getElementById('submenuManageList'),
+  photoFeed: document.getElementById('photoFeed'),
+  emptyState: document.getElementById('emptyState'),
+  photoCount: document.getElementById('photoCount'),
+  feedTitle: document.getElementById('feedTitle'),
+  feedSub: document.getElementById('feedSub'),
+
+  btnOpenSubmenus: document.getElementById('btnOpenSubmenus'),
+  submenusModal: document.getElementById('submenusModal'),
+  closeSubmenusModal: document.getElementById('closeSubmenusModal'),
+  btnCancelSubmenus: document.getElementById('btnCancelSubmenus'),
+
+  btnOpenPostarFoto: document.getElementById('btnOpenPostarFoto'),
+  postarFotoModal: document.getElementById('postarFotoModal'),
+  closePostarFotoModal: document.getElementById('closePostarFotoModal'),
+  btnCancelPostarFoto: document.getElementById('btnCancelPostarFoto'),
+
+  submenuNameInput: document.getElementById('submenuNameInput'),
+  btnCreateSubmenu: document.getElementById('btnCreateSubmenu'),
+
+  photoForm: document.getElementById('photoForm'),
+  photoFile: document.getElementById('photoFile'),
+  photoPreviewWrap: document.getElementById('photoPreviewWrap'),
+  photoPreview: document.getElementById('photoPreview'),
+  photoTitle: document.getElementById('photoTitle'),
+  photoSubmenuSearch: document.getElementById('photoSubmenuSearch'),
+  photoSubmenu: document.getElementById('photoSubmenu'),
+  photoDesc: document.getElementById('photoDesc'),
+  btnPublish: document.getElementById('btnPublish'),
+  formFeedback: document.getElementById('formFeedback'),
+
+  lightboxModal: document.getElementById('lightboxModal'),
+  closeLightbox: document.getElementById('closeLightbox'),
+  lightboxImage: document.getElementById('lightboxImage'),
+  lightboxSubmenu: document.getElementById('lightboxSubmenu'),
+  lightboxTitle: document.getElementById('lightboxTitle'),
+  lightboxDesc: document.getElementById('lightboxDesc'),
+  lightboxDate: document.getElementById('lightboxDate'),
+  btnDeletePhoto: document.getElementById('btnDeletePhoto'),
+  toast: document.getElementById('toast'),
+};
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function showToast(message, type) {
+  if (!els.toast) return;
+  els.toast.textContent = message;
+  els.toast.className = 'g-toast show ' + (type || '');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => { els.toast.classList.remove('show'); }, 3200);
+}
+
+async function api(url, options) {
+  const res = await fetch(url, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.erro || 'Erro na requisi??o.');
+  return data;
+}
+
+function formatDateBR(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR');
+}
+
+function photoCountForSubmenu(id) {
+  return state.photos.filter((p) => Number(p.submenu_id) === Number(id)).length;
+}
+
+function getActiveSubmenuName() {
+  if (state.activeSubmenuId === 'all') return 'Geral';
+  const found = state.submenus.find((s) => Number(s.id) === Number(state.activeSubmenuId));
+  return found ? found.nome : 'Geral';
+}
+
+function getFilteredPhotos() {
+  if (state.activeSubmenuId === 'all') return state.photos;
+  return state.photos.filter((p) => Number(p.submenu_id) === Number(state.activeSubmenuId));
+}
+
+function renderSubmenuSidebar() {
+  if (!els.submenuList) return;
+  const total = state.photos.length;
+  const items = [
+    { id: 'all', nome: 'Geral', count: total },
+    ...state.submenus.map((s) => ({ id: s.id, nome: s.nome, count: photoCountForSubmenu(s.id) })),
+  ];
+  els.submenuList.innerHTML = items.map((item) => {
+    const active = String(state.activeSubmenuId) === String(item.id) ? ' active' : '';
+    return `
+      <button type="button" class="g-submenu-item${active}" data-submenu-id="${escapeHtml(item.id)}">
+        <span class="g-submenu-name">${escapeHtml(item.nome)}</span>
+        <span class="g-count">${item.count}</span>
+      </button>`;
+  }).join('');
+}
+
+function renderSubmenuManageList() {
+  if (!els.submenuManageList) return;
+  if (!state.submenus.length) {
+    els.submenuManageList.innerHTML = '<p class="g-hint" style="margin:6px 0 0;">Nenhum submenu criado ainda.</p>';
+    return;
+  }
+  els.submenuManageList.innerHTML = state.submenus.map((s) => `
+    <span class="g-manage-pill">
+      <span>${escapeHtml(s.nome)}</span>
+      <button type="button" data-delete-submenu="${escapeHtml(s.id)}" aria-label="Remover submenu ${escapeHtml(s.nome)}" title="Remover">&times;</button>
+    </span>`).join('');
+}
+
+function renderSubmenuSelect() {
+  if (!els.photoSubmenu) return;
+  const term = String((els.photoSubmenuSearch && els.photoSubmenuSearch.value) || '').trim().toLowerCase();
+  const filtered = state.submenus.filter((s) => String(s.nome || '').toLowerCase().includes(term));
+  const current = String(els.photoSubmenu.value || '');
+  const options = ['<option value="">Geral (sem submenu)</option>']
+    .concat(filtered.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.nome)}</option>`));
+  els.photoSubmenu.innerHTML = options.join('');
+  // preserva sele??o se ainda existir
+  if (current && Array.from(els.photoSubmenu.options).some((o) => o.value === current)) {
+    els.photoSubmenu.value = current;
+  }
+}
+
+function renderPhotoCard(p) {
+  const tag = p.submenu_nome ? escapeHtml(p.submenu_nome) : "Geral";
+  const title = escapeHtml(p.titulo || "Sem titulo");
+  const desc = escapeHtml(p.descricao || "Sem descricao.");
+  const img = escapeHtml(p.imagem_url || "");
+  return `
+      <article class="g-card" data-photo-id="${escapeHtml(p.id)}" tabindex="0" role="button" aria-label="Abrir foto ${title}">
+        <div class="g-card-media">
+          <img src="${img}" alt="${title}" loading="lazy" />
+        </div>
+        <div class="g-card-body">
+          <p class="g-tag">${tag}</p>
+          <h3 class="g-card-title">${title}</h3>
+          <p class="g-card-desc">${desc}</p>
+        </div>
+      </article>`;
+}
+
+function renderFeed() {
+  if (!els.photoFeed) return;
+  const list = getFilteredPhotos();
+  const activeName = getActiveSubmenuName();
+  if (els.feedTitle) els.feedTitle.textContent = activeName;
+  if (els.feedSub) els.feedSub.textContent = activeName === "Geral" ? "Todas as fotos publicadas" : `Fotos em "${activeName}"`;
+  if (els.photoCount) els.photoCount.textContent = String(list.length);
+
+  if (!list.length) {
+    els.photoFeed.classList.remove("is-grouped");
+    els.photoFeed.innerHTML = "";
+    if (els.emptyState) els.emptyState.classList.add("show");
+    return;
+  }
+  if (els.emptyState) els.emptyState.classList.remove("show");
+
+  if (state.activeSubmenuId !== "all") {
+    els.photoFeed.classList.remove("is-grouped");
+    els.photoFeed.innerHTML = list.map(renderPhotoCard).join("");
+    return;
+  }
+
+  const groups = [];
+  state.submenus.forEach((s) => {
+    const photos = state.photos.filter((p) => Number(p.submenu_id) === Number(s.id));
+    if (photos.length) groups.push({ name: s.nome, photos });
+  });
+  const semSubmenu = state.photos.filter((p) => !p.submenu_id);
+  if (semSubmenu.length) groups.push({ name: "Geral / Outros", photos: semSubmenu });
+
+  els.photoFeed.classList.add("is-grouped");
+  els.photoFeed.innerHTML = groups.map((group) => {
+    const countLabel = group.photos.length === 1 ? "1 foto" : `${group.photos.length} fotos`;
+    return `
+      <section class="g-section-group">
+        <div class="g-section-header">
+          <h3 class="g-section-title">${escapeHtml(group.name)}</h3>
+          <span class="g-section-count">${countLabel}</span>
+        </div>
+        <div class="g-feed g-feed-cards">
+          ${group.photos.map(renderPhotoCard).join("")}
+        </div>
+      </section>`;
+  }).join("");
+}
+function renderAll() {
+  renderSubmenuSidebar();
+  renderSubmenuManageList();
+  renderSubmenuSelect();
+  renderFeed();
+}
+
+async function loadSubmenus() {
+  state.submenus = await api('/api/galeria/submenus');
+}
+
+async function loadPhotos() {
+  state.photos = await api('/api/galeria/fotos');
+}
+
+async function refreshAll() {
+  await Promise.all([loadSubmenus(), loadPhotos()]);
+  // se o submenu ativo foi removido, volta pro Geral
+  if (state.activeSubmenuId !== 'all' && !state.submenus.some((s) => Number(s.id) === Number(state.activeSubmenuId))) {
+    state.activeSubmenuId = 'all';
+  }
+  renderAll();
+}
+
+function openModal(modal) {
+  if (!modal) return;
+  modal.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal(modal) {
+  if (!modal) return;
+  modal.classList.remove('open');
+  if (!document.querySelector('.g-modal-overlay.open')) document.body.style.overflow = '';
+}
+
+function openSubmenusModal() {
+  renderSubmenuManageList();
+  openModal(els.submenusModal);
+}
+
+function closeSubmenusModal() {
+  closeModal(els.submenusModal);
+}
+
+function openPostarFotoModal() {
+  renderSubmenuSelect();
+  setFeedback('', '');
+  openModal(els.postarFotoModal);
+}
+
+function closePostarFotoModal() {
+  closeModal(els.postarFotoModal);
+}
+
+function openLightbox(photo) {
+  state.currentPhoto = photo;
+  if (!photo) return;
+  if (els.lightboxImage) { els.lightboxImage.src = photo.imagem_url || ''; els.lightboxImage.alt = photo.titulo || 'Foto'; }
+  if (els.lightboxSubmenu) els.lightboxSubmenu.textContent = photo.submenu_nome || 'Geral';
+  if (els.lightboxTitle) els.lightboxTitle.textContent = photo.titulo || 'Sem tÃ­tulo';
+  if (els.lightboxDesc) els.lightboxDesc.textContent = photo.descricao || 'Sem descriÃ§Ã£o.';
+  if (els.lightboxDate) {
+    const d = formatDateBR(photo.criado_em);
+    els.lightboxDate.textContent = d ? `Publicada em ${d}` : '';
+  }
+  openModal(els.lightboxModal);
+}
+
+function closeLightbox() {
+  closeModal(els.lightboxModal);
+  state.currentPhoto = null;
+  if (els.lightboxImage) { els.lightboxImage.removeAttribute('src'); els.lightboxImage.alt = ''; }
+}
+
+function setFeedback(message, type) {
+  if (!els.formFeedback) return;
+  els.formFeedback.textContent = message || '';
+  els.formFeedback.className = 'g-form-feedback ' + (type || '');
+}
+
+function resetPhotoForm() {
+  if (els.photoForm) els.photoForm.reset();
+  if (els.photoPreview) { els.photoPreview.removeAttribute('src'); }
+  if (els.photoPreviewWrap) els.photoPreviewWrap.classList.remove('show');
+  if (els.photoSubmenuSearch) els.photoSubmenuSearch.value = '';
+  renderSubmenuSelect();
+  setFeedback('', '');
+}
+
+async function handleCreateSubmenu() {
+  const nome = String((els.submenuNameInput && els.submenuNameInput.value) || '').trim();
+  if (!nome) { showToast('Digite o nome do submenu.', 'error'); return; }
+  try {
+    await api('/api/galeria/submenus', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome }),
+    });
+    if (els.submenuNameInput) els.submenuNameInput.value = '';
+    await refreshAll();
+    showToast('Submenu criado.', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function handleDeleteSubmenu(id) {
+  const sub = state.submenus.find((s) => Number(s.id) === Number(id));
+  const nome = sub ? sub.nome : 'este submenu';
+  if (!window.confirm(`Excluir o submenu "${nome}"? As fotos continuam existindo e irÃ£o para "Geral".`)) return;
+  try {
+    await api(`/api/galeria/submenus/${id}`, { method: 'DELETE' });
+    if (String(state.activeSubmenuId) === String(id)) state.activeSubmenuId = 'all';
+    await refreshAll();
+    showToast('Submenu excluÃ­do.', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function handlePublishPhoto(e) {
+  e.preventDefault();
+  setFeedback('', '');
+  const file = els.photoFile && els.photoFile.files && els.photoFile.files[0];
+  const titulo = String((els.photoTitle && els.photoTitle.value) || '').trim();
+  const submenuId = String((els.photoSubmenu && els.photoSubmenu.value) || '').trim();
+  const descricao = String((els.photoDesc && els.photoDesc.value) || '').trim();
+
+  if (!file) { setFeedback('Selecione uma imagem.', 'error'); return; }
+  if (!titulo) { setFeedback('Informe o t?tulo da foto.', 'error'); return; }
+
+  const fd = new FormData();
+  fd.append('imagem', file);
+  fd.append('titulo', titulo);
+  fd.append('submenu_id', submenuId);
+  fd.append('descricao', descricao);
+
+  if (els.btnPublish) { els.btnPublish.disabled = true; els.btnPublish.textContent = 'Publicando...'; }
+  try {
+    await api('/api/galeria/fotos', { method: 'POST', body: fd });
+    resetPhotoForm();
+    await refreshAll();
+    setFeedback('Foto publicada com sucesso.', 'success');
+    showToast('Foto publicada.', 'success');
+  } catch (err) {
+    setFeedback(err.message || 'Erro ao publicar.', 'error');
+    showToast(err.message, 'error');
+  } finally {
+    if (els.btnPublish) { els.btnPublish.disabled = false; els.btnPublish.textContent = 'Publicar Foto'; }
+  }
+}
+
+async function handleDeletePhoto() {
+  if (!state.currentPhoto) return;
+  const nome = state.currentPhoto.titulo || 'esta foto';
+  if (!window.confirm(`Excluir a postagem "${nome}"?`)) return;
+  try {
+    await api(`/api/galeria/fotos/${state.currentPhoto.id}`, { method: 'DELETE' });
+    closeLightbox();
+    await refreshAll();
+    showToast('Foto excluÃ­da.', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function bindEvents() {
+  if (els.btnOpenSubmenus) els.btnOpenSubmenus.addEventListener('click', openSubmenusModal);
+  if (els.closeSubmenusModal) els.closeSubmenusModal.addEventListener('click', closeSubmenusModal);
+  if (els.btnCancelSubmenus) els.btnCancelSubmenus.addEventListener('click', closeSubmenusModal);
+  if (els.submenusModal) els.submenusModal.addEventListener('click', (e) => { if (e.target === els.submenusModal) closeSubmenusModal(); });
+
+  if (els.btnOpenPostarFoto) els.btnOpenPostarFoto.addEventListener('click', openPostarFotoModal);
+  if (els.closePostarFotoModal) els.closePostarFotoModal.addEventListener('click', closePostarFotoModal);
+  if (els.btnCancelPostarFoto) els.btnCancelPostarFoto.addEventListener('click', closePostarFotoModal);
+  if (els.postarFotoModal) els.postarFotoModal.addEventListener('click', (e) => { if (e.target === els.postarFotoModal) closePostarFotoModal(); });
+
+  if (els.closeLightbox) els.closeLightbox.addEventListener('click', closeLightbox);
+  if (els.lightboxModal) els.lightboxModal.addEventListener('click', (e) => { if (e.target === els.lightboxModal) closeLightbox(); });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closeLightbox(); closeSubmenusModal(); closePostarFotoModal(); }
+  });
+
+  if (els.submenuList) {
+    els.submenuList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-submenu-id]');
+      if (!btn) return;
+      const val = btn.getAttribute('data-submenu-id');
+      state.activeSubmenuId = (val === 'all') ? 'all' : Number(val);
+      renderSubmenuSidebar();
+      renderFeed();
+    });
+  }
+
+  if (els.submenuManageList) {
+    els.submenuManageList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-delete-submenu]');
+      if (!btn) return;
+      handleDeleteSubmenu(btn.getAttribute('data-delete-submenu'));
+    });
+  }
+
+  if (els.btnCreateSubmenu) els.btnCreateSubmenu.addEventListener('click', handleCreateSubmenu);
+  if (els.submenuNameInput) {
+    els.submenuNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); handleCreateSubmenu(); }
+    });
+  }
+
+  if (els.photoSubmenuSearch) {
+    els.photoSubmenuSearch.addEventListener('input', renderSubmenuSelect);
+  }
+
+  if (els.photoFile) {
+    els.photoFile.addEventListener('change', () => {
+      const file = els.photoFile.files && els.photoFile.files[0];
+      if (!file) {
+        if (els.photoPreviewWrap) els.photoPreviewWrap.classList.remove('show');
+        if (els.photoPreview) els.photoPreview.removeAttribute('src');
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      if (els.photoPreview) {
+        els.photoPreview.onload = () => URL.revokeObjectURL(url);
+        els.photoPreview.src = url;
+      }
+      if (els.photoPreviewWrap) els.photoPreviewWrap.classList.add('show');
+    });
+  }
+
+  if (els.photoForm) els.photoForm.addEventListener('submit', handlePublishPhoto);
+  if (els.btnDeletePhoto) els.btnDeletePhoto.addEventListener('click', handleDeletePhoto);
+
+  if (els.photoFeed) {
+    els.photoFeed.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-photo-id]');
+      if (!card) return;
+      const id = Number(card.getAttribute('data-photo-id'));
+      const photo = state.photos.find((p) => Number(p.id) === id);
+      if (photo) openLightbox(photo);
+    });
+    els.photoFeed.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('[data-photo-id]');
+      if (!card) return;
+      e.preventDefault();
+      const id = Number(card.getAttribute('data-photo-id'));
+      const photo = state.photos.find((p) => Number(p.id) === id);
+      if (photo) openLightbox(photo);
+    });
+  }
+}
+
+async function init() {
+  bindEvents();
+  try {
+    await refreshAll();
+  } catch (err) {
+    showToast(err.message || 'Erro ao carregar a vitrine.', 'error');
+  }
+}
+
+init();
+
+

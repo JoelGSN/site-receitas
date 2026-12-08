@@ -1,0 +1,76 @@
+﻿html { overflow-y: scroll; }
+*, *::before, *::after { box-sizing: border-box; }
+/* =========================
+   2. NAV COMPARTILHADA (topo)
+   ========================= */
+/* Shared top navigation for site-receitas */
+.site-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  width: 100%;
+  background: rgba(250, 247, 243, 0.95);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid #e8dfd6;
+}
+.site-topbar-inner {
+  max-width: 1200px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 24px;
+  padding-right: 24px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 20px;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+}
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.site-nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  color: #6a5f55;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1), color 220ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  white-space: nowrap;
+}
+.site-nav-link:hover {
+  color: #2c241c;
+  background: #f8f2ec;
+  border-color: #efe6dc;
+}
+.site-nav-link.is-active {
+  color: #a94f32;
+  background: #f7e8e3;
+  border-color: #f0ddd4;
+}
+@media (max-width: 680px) {
+  .site-topbar-inner {
+    padding: 12px 18px;
+    align-items: flex-start;
+  }
+  .site-nav {
+    width: 100%;
+  }
+  .site-nav-link {
+    flex: 1 1 140px;
+  }
+}
+
+

@@ -1,0 +1,242 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Minhas Receitas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/site-nav.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="page-receitas">
+  <div id="area-impressao"></div>
+  <div class="page-bg"></div>
+  <header class="site-topbar">
+    <div class="site-topbar-inner">
+            <nav class="site-nav" aria-label="Navegação principal">
+        <a class="site-nav-link" href="/index.html">Início</a>
+        <a class="site-nav-link is-active" href="/receitas.html" aria-current="page">Receitas</a>
+        <a class="site-nav-link" href="/galeria.html">Vitrine de Fotos</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">Seu caderno digital</p>
+      <h1>Minhas <span>Receitas</span></h1>
+      <p class="hero-sub">Organize, filtre e cozinhe com tranquilidade - no computador ou no celular.</p>
+    </div>
+  </section>
+
+  <main class="container">
+    <section class="panel filters-panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Encontrar receita</h2>
+          <p class="panel-sub">Combine categoria e ingredientes para achar exatamente o que quer fazer.</p>
+        </div>
+        <div class="panel-actions">
+          <button class="btn btn-ghost btn-sm" id="btnDownloadCsvModel" type="button">Baixar Modelo CSV</button>
+          <button class="btn btn-ghost btn-sm" id="btnRelatorio" type="button">Relatório</button>
+          <label class="btn btn-secondary btn-file">
+            <input type="file" id="csvInput" accept=".csv,text/csv" hidden />
+            <span>Importar CSV</span>
+          </label>
+          <button class="btn btn-primary" id="btnNovaReceita" type="button">+ Nova receita</button>
+        </div>
+      </div>
+
+      <div class="import-help">
+        <strong>Importação CSV (modelo):</strong> colunas <code>titulo;categoria;rendimento;partes_json;imagem_url</code> (separador <code>;</code>).
+        <code>titulo</code> e <code>categoria</code> são obrigatórios. <code>partes_json</code> deve conter JSON com as partes da receita.
+      </div>
+
+      <div class="filters-grid">
+        <div class="filter-block">
+          <label class="label">Categoria</label>
+          <div id="categoryFilters" class="category-chips">
+            <button class="chip active" data-category="Todos" type="button">Todos</button>
+          </div>
+        </div>
+
+        <div class="filter-block">
+          <label class="label" for="ingredientInput">Ingredientes (digite e pressione Enter)</label>
+          <div class="ingredient-input-wrap">
+            <input type="text" id="ingredientInput" class="input" placeholder="Ex.: morango, chocolate branco..." />
+            <button class="btn btn-ghost" id="btnAddIngredient" type="button">Adicionar</button>
+          </div>
+          <div id="ingredientTags" class="tags"></div>
+          <p class="hint">Mostra receitas que contenham <strong>todos</strong> os ingredientes selecionados.</p>
+        </div>
+      </div>
+
+      <div class="filter-footer">
+        <div class="search-wrap">
+          <label class="label" for="searchInput">Busca rápida por nome</label>
+          <input type="text" id="searchInput" class="input" placeholder="Buscar pelo título..." />
+        </div>
+        <div class="result-count"><span id="resultCount">0</span> receitas</div>
+      </div>
+    </section>
+
+    <section>
+      <div id="recipesGrid" class="recipes-grid"></div>
+      <div id="emptyState" class="empty-state hidden">
+        <div class="empty-icon">ðŸ½ï¸</div>
+        <h3>Nenhuma receita encontrada</h3>
+        <p>Tente limpar os filtros ou cadastre uma nova receita.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Ver Receita -->
+  <div class="modal-overlay" id="viewModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="closeViewModal" aria-label="Fechar" type="button">&times;</button>
+      <div class="modal-hero" id="modalHero">
+        <img id="modalImage" alt="" />
+        <div class="modal-hero-placeholder" id="modalPlaceholder"><span>ðŸ½ï¸</span></div>
+      </div>
+      <div class="modal-body">
+        <div class="modal-topbar">
+          <div>
+            <p class="modal-category" id="modalCategory"></p>
+            <h2 class="modal-title" id="modalTitle"></h2>
+            <p class="modal-yield" id="modalYield"></p>
+          </div>
+          <div class="modal-top-actions">
+            <button class="btn btn-secondary btn-sm" id="btnExportPdf" type="button">Exportar PDF</button>
+            <button class="btn btn-secondary btn-sm" id="btnEditRecipe" type="button">Editar</button>
+            <button class="btn btn-danger btn-sm" id="btnDeleteRecipe" type="button">Excluir</button>
+          </div>
+        </div>
+        <div id="modalRecipeContent" class="modal-recipe-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Nova/Editar Receita -->
+  <div class="modal-overlay" id="formModal">
+    <div class="modal modal-form" role="dialog" aria-modal="true" aria-labelledby="formTitle">
+      <button class="modal-close" id="closeFormModal" aria-label="Fechar" type="button">&times;</button>
+      <div class="modal-body">
+        <p class="modal-category" id="formCategory">Cadastro</p>
+        <h2 class="modal-title" id="formTitle">Nova receita</h2>
+        <form id="recipeForm" class="recipe-form">
+          <input type="hidden" id="recipeId" name="id" />
+
+          <div class="form-row">
+            <div class="field">
+              <label class="label" for="formTitulo">Título *</label>
+              <input class="input" id="formTitulo" name="titulo" required placeholder="Ex.: Cupcake de Morango" />
+            </div>
+            <div class="field">
+              <label class="label" for="formCategoria">Categoria *</label>
+              <input class="input" id="formCategoria" name="categoria" required placeholder="Ex.: Cupcake, Bolo, Doce..." list="categorySuggestions" />
+              <datalist id="categorySuggestions"></datalist>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="label" for="rendimento">Rendimento</label>
+            <input class="input" id="rendimento" name="rendimento" placeholder="Ex.: 24 unidades grandes (65-75g cada)" />
+          </div>
+
+          <div class="field">
+            <label class="label" for="imagem_url">Imagem da receita (opcional)</label>
+            <div class="image-source-row">
+              <input class="input" id="imagem_url" name="imagem_url" placeholder="Cole uma URL (https://...) ou use uma imagem interna" />
+              <label class="btn btn-secondary btn-file image-file-btn">
+                <input type="file" id="imagemArquivo" name="imagem" accept="image/*" hidden />
+                <span>Imagem interna</span>
+              </label>
+            </div>
+            <input type="hidden" id="removerImagemFlag" name="remover_imagem" value="0" />
+            <div id="imagePreviewWrap" class="image-preview-wrap hidden">
+              <img id="imagePreview" class="image-preview" alt="Prévia da imagem" />
+              <button type="button" class="btn btn-ghost btn-sm" id="btnRemoverImagem">Remover imagem</button>
+            </div>
+            <p class="hint">Você pode colar uma URL ou escolher uma imagem do seu computador (salva internamente na receita).</p>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label class="label">Partes da receita</label>
+            </div>
+            <p class="hint">A receita abre com a Parte 1. Preencha abaixo. Só clique no botãobertura) na mesma receita.</p>
+            <datalist id="stageNameSuggestions">
+              <option value="Geral"></option>
+              <option value="Massa"></option>
+              <option value="Recheio"></option>
+              <option value="Cobertura"></option>
+              <option value="Molho"></option>
+              <option value="Calda"></option>
+              <option value="Montagem"></option>
+            </datalist>
+            <div id="stagesBuilder" class="stages-builder"></div>
+            <div class="stage-add-bar">
+              <button type="button" class="btn btn-secondary" id="btnAddStage">+ Adicionar Mais um Processo / Parte</button>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" id="cancelForm">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Salvar receita</button>
+          </div>
+          <p class="form-feedback" id="formFeedback"></p>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar Importação CSV -->
+  <div class="modal-overlay" id="importConfirmModal">
+    <div class="modal modal-confirm" role="dialog" aria-modal="true" aria-labelledby="importConfirmTitle">
+      <button class="modal-close" id="closeImportConfirmModal" aria-label="Fechar" type="button">&times;</button>
+      <div class="modal-body">
+        <p class="modal-category">Importação</p>
+        <h2 class="modal-title" id="importConfirmTitle">Confirmar Importação</h2>
+        <p id="importConfirmCount" class="import-confirm-count"></p>
+        <div class="import-confirm-list-wrap">
+          <ul id="importConfirmList" class="import-confirm-list"></ul>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" id="btnCancelImport">Cancelar</button>
+          <button type="button" class="btn btn-primary" id="btnConfirmImport">Confirmar Importação</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Relatório -->
+  <div class="modal-overlay" id="reportModal">
+    <div class="modal modal-confirm" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+      <button class="modal-close" id="closeReportModal" aria-label="Fechar" type="button">&times;</button>
+      <div class="modal-body">
+        <p class="modal-category">Relatório</p>
+        <h2 class="modal-title" id="reportModalTitle">Relatório resumido</h2>
+        <p class="import-confirm-count">Exporte a lista de receitas (Título, Categoria, Rendimento e Data de Inclusão).</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" id="btnReportCsv">Baixar Excel (.csv)</button>
+          <button type="button" class="btn btn-primary" id="btnReportPdf">Gerar PDF</button>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" id="btnCancelReport">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <footer class="footer">
+    <p>Feito com carinho para suas receitas - Salvo localmente em <code>receitas.db</code></p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
+

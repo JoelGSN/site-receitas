@@ -3,236 +3,189 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Minhas Receitas</title>
+  <title>Portal | Site Receitas</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="/site-nav.css" />
+  <style>
+    :root {
+      --bg: #faf6f1;
+      --paper: #fffdfb;
+      --ink: #2c241c;
+      --ink-muted: #6a5f55;
+      --accent: #c86a4a;
+      --accent-dark: #a94f32;
+      --accent-pale: #f7e8e3;
+      --line: #e8dfd6;
+      --shadow: 0 8px 28px rgba(44, 36, 28, 0.06), 0 2px 6px rgba(44, 36, 28, 0.04);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      background: linear-gradient(180deg, #fbf7f2 0%, #f3ebe2 100%);
+      min-height: 100vh;
+    }
+    .hero {
+      padding: 56px 24px 28px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(255,252,248,0.8) 0%, rgba(250,246,241,0) 100%);
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+    .eyebrow {
+      margin: 0 0 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    h1 {
+      margin: 0;
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(2rem, 5vw, 3.4rem);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+    h1 span { color: var(--accent); font-style: italic; }
+    .hero p.lead {
+      margin: 14px 0 0;
+      max-width: 700px;
+      color: var(--ink-muted);
+      font-size: 1.05rem;
+      line-height: 1.7;
+    }
+    .main { padding: 36px 0 64px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 24px;
+      margin-top: 10px;
+    }
+    .card {
+      background: var(--paper);
+      border: 1px solid #dccfc2;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 28px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 220px;
+    }
+    .card-tag {
+      display: inline-block;
+      align-self: flex-start;
+      background: var(--accent-pale);
+      color: var(--accent-dark);
+      border: 1px solid #efdcd4;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .card h2 {
+      margin: 0;
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 1.7rem;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+    .card p {
+      margin: 0;
+      color: var(--ink-muted);
+      line-height: 1.7;
+      font-size: 0.98rem;
+    }
+    .card .spacer { flex: 1; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      align-self: flex-start;
+      padding: 12px 20px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.92rem;
+      border: 1px solid transparent;
+      transition: background-color 180ms ease, transform 180ms ease;
+      min-height: 46px;
+    }
+    .btn:hover { background: var(--accent-dark); transform: translateY(-1px); }
+    .note {
+      margin-top: 28px;
+      padding: 16px 18px;
+      background: #fffaf6;
+      border: 1px solid #eadfd4;
+      border-radius: 12px;
+      color: var(--ink-muted);
+      font-size: 0.92rem;
+    }
+    .footer {
+      padding: 20px 24px 36px;
+      color: #7a6f65;
+      font-size: 0.86rem;
+      text-align: center;
+    }
+    @media (max-width: 680px) {
+      .hero { padding-top: 40px; }
+      .card { padding: 22px 20px; }
+    }
+  </style>
 </head>
-<body class="page-receitas">
-  <div id="area-impressao"></div>
-  <div class="page-bg"></div>
+<body>
   <header class="site-topbar">
     <div class="site-topbar-inner">
       <nav class="site-nav" aria-label="Navegação principal">
-        <a class="site-nav-link is-active" href="/index.html" aria-current="page">Receitas</a>
+        <a class="site-nav-link is-active" href="/index.html" aria-current="page">Início</a>
+        <a class="site-nav-link" href="/receitas.html">Receitas</a>
         <a class="site-nav-link" href="/galeria.html">Vitrine de Fotos</a>
       </nav>
     </div>
   </header>
 
   <section class="hero">
-    <div class="hero-inner">
-      <p class="eyebrow">Seu caderno digital</p>
-      <h1>Minhas <span>Receitas</span></h1>
-      <p class="hero-sub">Organize, filtre e cozinhe com tranquilidade - no computador ou no celular.</p>
+    <div class="wrap">
+      <p class="eyebrow">Portal central</p>
+      <h1>Meu espaço de <span>receitas</span> e criações</h1>
+      <p class="lead">Um hub simples para acessar seus módulos. Organize receitas, acompanhe sua vitrine de fotos e expanda o site com novos módulos quando quiser.</p>
     </div>
   </section>
 
-  <main class="container">
-    <section class="panel filters-panel">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">Encontrar receita</h2>
-          <p class="panel-sub">Combine categoria e ingredientes para achar exatamente o que quer fazer.</p>
-        </div>
-        <div class="panel-actions">
-          <button class="btn btn-ghost btn-sm" id="btnDownloadCsvModel" type="button">Baixar Modelo CSV</button>
-          <button class="btn btn-ghost btn-sm" id="btnRelatorio" type="button">Relatório</button>
-          <label class="btn btn-secondary btn-file">
-            <input type="file" id="csvInput" accept=".csv,text/csv" hidden />
-            <span>Importar CSV</span>
-          </label>
-          <button class="btn btn-primary" id="btnNovaReceita" type="button">+ Nova receita</button>
-        </div>
+  <main class="main">
+    <div class="wrap">
+      <div class="grid">
+        <article class="card">
+          <span class="card-tag">Módulo 1</span>
+          <h2>Caderno de Receitas</h2>
+          <p>Cadastre, organize e consulte suas receitas com filtros, ingredientes, modo de preparo por partes e exportação em PDF.</p>
+          <div class="spacer"></div>
+          <a class="btn" href="/receitas.html">Abrir Receitas</a>
+        </article>
+
+        <article class="card">
+          <span class="card-tag">Módulo 2</span>
+          <h2>Vitrine de Fotos</h2>
+          <p>Reúna fotos das suas produções em uma galeria visual, com organização por submenus para apresentar seus trabalhos.</p>
+          <div class="spacer"></div>
+          <a class="btn" href="/galeria.html">Abrir Vitrine</a>
+        </article>
       </div>
 
-      <div class="import-help">
-        <strong>Importação CSV (modelo):</strong> colunas <code>titulo;categoria;rendimento;partes_json;imagem_url</code> (separador <code>;</code>).
-        <code>titulo</code> e <code>categoria</code> são obrigatórios. <code>partes_json</code> deve conter JSON com as partes da receita.
-      </div>
-
-      <div class="filters-grid">
-        <div class="filter-block">
-          <label class="label">Categoria</label>
-          <div id="categoryFilters" class="category-chips">
-            <button class="chip active" data-category="Todos" type="button">Todos</button>
-          </div>
-        </div>
-
-        <div class="filter-block">
-          <label class="label" for="ingredientInput">Ingredientes (digite e pressione Enter)</label>
-          <div class="ingredient-input-wrap">
-            <input type="text" id="ingredientInput" class="input" placeholder="Ex.: morango, chocolate branco..." />
-            <button class="btn btn-ghost" id="btnAddIngredient" type="button">Adicionar</button>
-          </div>
-          <div id="ingredientTags" class="tags"></div>
-          <p class="hint">Mostra receitas que contenham <strong>todos</strong> os ingredientes selecionados.</p>
-        </div>
-      </div>
-
-      <div class="filter-footer">
-        <div class="search-wrap">
-          <label class="label" for="searchInput">Busca rápida por nome</label>
-          <input type="text" id="searchInput" class="input" placeholder="Buscar pelo título..." />
-        </div>
-        <div class="result-count"><span id="resultCount">0</span> receitas</div>
-      </div>
-    </section>
-
-    <section>
-      <div id="recipesGrid" class="recipes-grid"></div>
-      <div id="emptyState" class="empty-state hidden">
-        <div class="empty-icon">🍽️</div>
-        <h3>Nenhuma receita encontrada</h3>
-        <p>Tente limpar os filtros ou cadastre uma nova receita.</p>
-      </div>
-    </section>
+      <p class="note">Novos módulos podem ser adicionados aqui como novos cartões, mantendo este portal como ponto de entrada do site.</p>
+    </div>
   </main>
 
-  <!-- Modal: Ver Receita -->
-  <div class="modal-overlay" id="viewModal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <button class="modal-close" id="closeViewModal" aria-label="Fechar" type="button">&times;</button>
-      <div class="modal-hero" id="modalHero">
-        <img id="modalImage" alt="" />
-        <div class="modal-hero-placeholder" id="modalPlaceholder"><span>🍽️</span></div>
-      </div>
-      <div class="modal-body">
-        <div class="modal-topbar">
-          <div>
-            <p class="modal-category" id="modalCategory"></p>
-            <h2 class="modal-title" id="modalTitle"></h2>
-            <p class="modal-yield" id="modalYield"></p>
-          </div>
-          <div class="modal-top-actions">
-            <button class="btn btn-secondary btn-sm" id="btnExportPdf" type="button">Exportar PDF</button>
-            <button class="btn btn-secondary btn-sm" id="btnEditRecipe" type="button">Editar</button>
-            <button class="btn btn-danger btn-sm" id="btnDeleteRecipe" type="button">Excluir</button>
-          </div>
-        </div>
-        <div id="modalRecipeContent" class="modal-recipe-content"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Nova/Editar Receita -->
-  <div class="modal-overlay" id="formModal">
-    <div class="modal modal-form" role="dialog" aria-modal="true" aria-labelledby="formTitle">
-      <button class="modal-close" id="closeFormModal" aria-label="Fechar" type="button">&times;</button>
-      <div class="modal-body">
-        <p class="modal-category" id="formCategory">Cadastro</p>
-        <h2 class="modal-title" id="formTitle">Nova receita</h2>
-        <form id="recipeForm" class="recipe-form">
-          <input type="hidden" id="recipeId" name="id" />
-
-          <div class="form-row">
-            <div class="field">
-              <label class="label" for="titulo">Título *</label>
-              <input class="input" id="titulo" name="titulo" required placeholder="Ex.: Cupcake de Morango" />
-            </div>
-            <div class="field">
-              <label class="label" for="categoria">Categoria *</label>
-              <input class="input" id="categoria" name="categoria" required placeholder="Ex.: Cupcake, Bolo, Doce..." list="categorySuggestions" />
-              <datalist id="categorySuggestions"></datalist>
-            </div>
-          </div>
-
-          <div class="field">
-            <label class="label" for="rendimento">Rendimento</label>
-            <input class="input" id="rendimento" name="rendimento" placeholder="Ex.: 24 unidades grandes (65-75g cada)" />
-          </div>
-
-          <div class="field">
-            <label class="label" for="imagem_url">Imagem da receita (opcional)</label>
-            <div class="image-source-row">
-              <input class="input" id="imagem_url" name="imagem_url" placeholder="Cole uma URL (https://...) ou use uma imagem interna" />
-              <label class="btn btn-secondary btn-file image-file-btn">
-                <input type="file" id="imagemArquivo" accept="image/*" hidden />
-                <span>Imagem interna</span>
-              </label>
-            </div>
-            <div id="imagePreviewWrap" class="image-preview-wrap hidden">
-              <img id="imagePreview" class="image-preview" alt="Prévia da imagem" />
-              <button type="button" class="btn btn-ghost btn-sm" id="btnRemoverImagem">Remover imagem</button>
-            </div>
-            <p class="hint">Você pode colar uma URL ou escolher uma imagem do seu computador (salva internamente na receita).</p>
-          </div>
-
-          <div class="field">
-            <div class="field-head">
-              <label class="label">Partes da receita</label>
-            </div>
-            <p class="hint">A receita abre com a Parte 1. Preencha abaixo. Só clique no botão no final se quiser adicionar outra parte (ex.: Recheio, Cobertura) na mesma receita.</p>
-            <datalist id="stageNameSuggestions">
-              <option value="Geral"></option>
-              <option value="Massa"></option>
-              <option value="Recheio"></option>
-              <option value="Cobertura"></option>
-              <option value="Molho"></option>
-              <option value="Calda"></option>
-              <option value="Montagem"></option>
-            </datalist>
-            <div id="stagesBuilder" class="stages-builder"></div>
-            <div class="stage-add-bar">
-              <button type="button" class="btn btn-secondary" id="btnAddStage">+ Adicionar Mais um Processo / Parte</button>
-            </div>
-          </div>
-
-          <div class="form-actions">
-            <button type="button" class="btn btn-secondary" id="cancelForm">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Salvar receita</button>
-          </div>
-          <p class="form-feedback" id="formFeedback"></p>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Confirmar Importação CSV -->
-  <div class="modal-overlay" id="importConfirmModal">
-    <div class="modal modal-confirm" role="dialog" aria-modal="true" aria-labelledby="importConfirmTitle">
-      <button class="modal-close" id="closeImportConfirmModal" aria-label="Fechar" type="button">&times;</button>
-      <div class="modal-body">
-        <p class="modal-category">Importação</p>
-        <h2 class="modal-title" id="importConfirmTitle">Confirmar Importação</h2>
-        <p id="importConfirmCount" class="import-confirm-count"></p>
-        <div class="import-confirm-list-wrap">
-          <ul id="importConfirmList" class="import-confirm-list"></ul>
-        </div>
-        <div class="form-actions">
-          <button type="button" class="btn btn-secondary" id="btnCancelImport">Cancelar</button>
-          <button type="button" class="btn btn-primary" id="btnConfirmImport">Confirmar Importação</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Relat?rio -->
-  <div class="modal-overlay" id="reportModal">
-    <div class="modal modal-confirm" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
-      <button class="modal-close" id="closeReportModal" aria-label="Fechar" type="button">&times;</button>
-      <div class="modal-body">
-        <p class="modal-category">Relat?rio</p>
-        <h2 class="modal-title" id="reportModalTitle">Relat?rio resumido</h2>
-        <p class="import-confirm-count">Exporte a lista de receitas (T?tulo, Categoria, Rendimento e Data de Inclus?o).</p>
-        <div class="form-actions">
-          <button type="button" class="btn btn-secondary" id="btnReportCsv">Baixar Excel (.csv)</button>
-          <button type="button" class="btn btn-primary" id="btnReportPdf">Gerar PDF</button>
-        </div>
-        <div class="form-actions">
-          <button type="button" class="btn btn-ghost" id="btnCancelReport">Cancelar</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="toast" class="toast"></div>
-
   <footer class="footer">
-    <p>Feito com carinho para suas receitas - Salvo localmente em <code>receitas.db</code></p>
+    <p>Portal do site - Receitas e Vitrine</p>
   </footer>
-
-  <script src="app.js"></script>
 </body>
 </html>

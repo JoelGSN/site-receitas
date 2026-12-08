@@ -83,8 +83,17 @@ function showToast(message, type = '') {
     els.toast.classList.remove('show');
   }, 3200);
 }
-async function api(url, options) {
-  const res = await fetch(url, options);
+async function api(url, options = {}) {
+  const opts = { ...(options || {}) };
+  const headers = { ...(opts.headers || {}) };
+  const isFormData = typeof FormData !== 'undefined' && opts.body instanceof FormData;
+  if (isFormData) {
+    // Deixa o navegador definir multipart/form-data; boundary=...
+    delete headers['Content-Type'];
+    delete headers['content-type'];
+  }
+  opts.headers = headers;
+  const res = await fetch(url, opts);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.erro || data.error || 'Ocorreu um erro na requisição.');
@@ -659,15 +668,15 @@ function renderRecipes() {
     const image = String(recipe.imagem_url || '').trim();
     const safeTitle = escapeHtml(recipe.titulo);
     const safeCategory = escapeHtml(recipe.categoria || 'Sem categoria');
-    const icon = recipeIcon(recipe);
+    const icon = (String(recipe.titulo || '').trim().charAt(0) || 'R').toUpperCase();
     const dateText = formatDateBR(recipe.data_inclusao);
     const dateLabel = dateText ? `Incluída em ${dateText}` : '';
 
     card.innerHTML = `
       <div class="card-media">
         ${image
-          ? `<img src="${escapeHtml(image)}" alt="${safeTitle}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="card-placeholder" style="display:none;"><span>${icon}</span></div>`
-          : `<div class="card-placeholder"><span>${icon}</span></div>`}
+          ? `<img src="${escapeHtml(image)}" alt="${safeTitle}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="card-placeholder" style="display:none;"><span>${escapeHtml(icon)}</span></div>`
+          : `<div class="card-placeholder"><span>${escapeHtml(icon)}</span></div>`}
       </div>
       <div class="card-body">
         <span class="card-category">${safeCategory}</span>
@@ -945,9 +954,9 @@ function readImageFileAsDataUrl(file) {
     if (!file.type || !file.type.startsWith('image/')) {
       return reject(new Error('Selecione um arquivo de imagem válido.'));
     }
-    const maxBytes = 2.5 * 1024 * 1024;
+    const maxBytes = 5 * 1024 * 1024;
     if (file.size > maxBytes) {
-      return reject(new Error('Imagem muito grande (máx. 2.5 MB). Use uma imagem menor ou URL.'));
+      return reject(new Error('Imagem muito grande (máx. 5 MB). Use uma imagem menor ou URL.'));
     }
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
@@ -979,6 +988,8 @@ function openNewRecipeForm() {
   els.formFeedback.textContent = '';
   els.formFeedback.className = 'form-feedback';
   setStagesBuilder([{ nomeParte: '', ingredientes: [{}], passos: [''] }]);
+  if (els.imagemArquivo) els.imagemArquivo.value = '';
+  const rem = els.recipeForm.querySelector('#removerImagemFlag'); if (rem) rem.value = '0';
   setImagePreview('');
   openModal(els.formModal);
   resetFormModalScroll();
@@ -991,12 +1002,19 @@ function openEditRecipeForm(recipe) {
   els.formCategory.textContent = 'Edição';
   els.formFeedback.textContent = '';
   els.formFeedback.className = 'form-feedback';
-  els.recipeForm.elements.titulo.value = recipe.titulo || '';
-  els.recipeForm.elements.categoria.value = recipe.categoria || '';
-  els.rendimento.value = recipe.rendimento || '';
+  const form = document.getElementById('recipeForm');
+  const tituloInput = form ? form.querySelector('[name="titulo"]') : null;
+  const categoriaInput = form ? form.querySelector('[name="categoria"]') : null;
+  if (tituloInput) tituloInput.value = recipe.titulo || '';
+  if (categoriaInput) categoriaInput.value = recipe.categoria || '';
+  const rendInput = form ? form.querySelector('[name="rendimento"]') : null;
+  if (rendInput) rendInput.value = recipe.rendimento || '';
   const blocks = parseRecipeBlocks(recipe.ingredientes_exibicao, recipe.modo_preparo);
   setStagesBuilder(blocks.length ? blocks : [{ nomeParte: '', ingredientes: [{}], passos: [''] }]);
-  els.recipeForm.elements.imagem_url.value = recipe.imagem_url || '';
+  const imgUrlInput = form ? form.querySelector('[name="imagem_url"]') : null;
+  if (imgUrlInput) imgUrlInput.value = recipe.imagem_url || '';
+  if (els.imagemArquivo) els.imagemArquivo.value = '';
+  const rem = els.recipeForm.querySelector('#removerImagemFlag'); if (rem) rem.value = '0';
   setImagePreview(recipe.imagem_url || '');
   closeModal(els.viewModal);
   openModal(els.formModal);
@@ -1008,22 +1026,46 @@ async function handleSaveRecipe(event) {
   els.formFeedback.textContent = '';
   els.formFeedback.className = 'form-feedback';
 
-  const formData = new FormData(els.recipeForm);
-  const blocks = collectStageBlocks();
-  const allIngredients = blocks.flatMap((b) => b.ingredientes || []);
-  const payload = {
-    titulo: String(formData.get('titulo') || '').trim(),
-    categoria: String(formData.get('categoria') || '').trim(),
-    rendimento: String(formData.get('rendimento') || '').trim(),
-    ingredientes_busca: allIngredients.map((r) => r.ingrediente).filter(Boolean).join(', ').toLowerCase(),
-    ingredientes_exibicao: JSON.stringify(blocks),
-    modo_preparo: '',
-    imagem_url: String(formData.get('imagem_url') || '').trim(),
-  };
+  const form = document.getElementById('recipeForm');
+  const tituloInput = form ? form.querySelector('[name="titulo"]') : null;
+  const categoriaInput = form ? form.querySelector('[name="categoria"]') : null;
+  const rendimentoInput = form ? form.querySelector('[name="rendimento"]') : null;
+  const imagemUrlInput = form ? form.querySelector('[name="imagem_url"]') : null;
+  const removerFlag = form ? form.querySelector('[name="remover_imagem"]') : null;
 
-  if (!payload.titulo || !payload.categoria) {
+  const titulo = String((tituloInput && tituloInput.value) || '').trim();
+  const categoria = String((categoriaInput && categoriaInput.value) || '').trim();
+  const rendimento = String((rendimentoInput && rendimentoInput.value) || '').trim();
+  const imagemUrl = String((imagemUrlInput && imagemUrlInput.value) || '').trim();
+
+  if (!titulo || !categoria) {
     els.formFeedback.textContent = 'Preencha os campos obrigatórios (título e categoria).';
     return;
+  }
+
+  const formData = new FormData(form || els.recipeForm);
+  const blocks = collectStageBlocks();
+  const allIngredients = blocks.flatMap((b) => b.ingredientes || []);
+  const hasNewFile = !!(els.imagemArquivo && els.imagemArquivo.files && els.imagemArquivo.files[0]);
+  const hasPreview = !!(els.imagePreview && els.imagePreview.getAttribute('src'));
+  let removerImagem = (removerFlag && removerFlag.value === '1') ? '1' : '0';
+  if (imagemUrl || hasNewFile || hasPreview) removerImagem = '0';
+  if (!imagemUrl && !hasNewFile && !hasPreview) removerImagem = '1';
+
+  formData.set('titulo', titulo);
+  formData.set('categoria', categoria);
+  formData.set('rendimento', rendimento);
+  formData.set('ingredientes_busca', allIngredients.map((r) => r.ingrediente).filter(Boolean).join(', ').toLowerCase());
+  formData.set('ingredientes_exibicao', JSON.stringify(blocks));
+  formData.set('modo_preparo', '');
+  formData.set('imagem_url', imagemUrl);
+  formData.set('remover_imagem', removerImagem);
+
+  // Garante que o arquivo selecionado (se houver) seja enviado no campo esperado pelo backend
+  if (hasNewFile) {
+    formData.set('imagem', els.imagemArquivo.files[0]);
+  } else {
+    formData.delete('imagem');
   }
 
   const id = els.recipeId.value ? Number(els.recipeId.value) : null;
@@ -1035,12 +1077,12 @@ async function handleSaveRecipe(event) {
   try {
     await api(isEdit ? `/api/receitas/${id}` : '/api/receitas', {
       method: isEdit ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: formData,
     });
     els.recipeForm.reset();
     els.recipeId.value = '';
     state.editingId = null;
+    if (els.imagemArquivo) els.imagemArquivo.value = '';
     closeModal(els.formModal);
     await loadCategories();
     await loadRecipes();
@@ -1232,22 +1274,26 @@ function exportRecipePdf(recipe) {
   `;
 
   const img = area.querySelector('.pdf-foto-receita');
+  const doPrintNow = () => {
+    try { window.focus(); } catch (_) {}
+    window.print();
+  };
   if (img) {
     let printed = false;
     const doPrint = () => {
       if (printed) return;
       printed = true;
-      window.print();
+      doPrintNow();
     };
     if (img.complete) {
-      setTimeout(doPrint, 50);
+      setTimeout(doPrint, 80);
     } else {
       img.onload = doPrint;
       img.onerror = () => { img.style.display = 'none'; doPrint(); };
-      setTimeout(doPrint, 500); // fallback caso a imagem demore/falhe
+      setTimeout(doPrint, 800);
     }
   } else {
-    setTimeout(() => { window.print(); }, 150);
+    setTimeout(doPrintNow, 150);
   }
 }
 
@@ -1284,7 +1330,7 @@ function closeReportModal() {
 
 async function exportReportCsv() {
   const rows = await getReportRecipes();
-  const lines = ['T?tulo;Categoria;Rendimento;Data de Inclus?o'];
+  const lines = ['Título;Categoria;Rendimento;Data de Inclusão'];
   rows.forEach((r) => {
     lines.push([r.titulo || '', r.categoria || '', r.rendimento || '', formatReportDate(r.data_inclusao || r.created_at)].map(escapeCsvValue).join(';'));
   });
@@ -1299,7 +1345,7 @@ async function exportReportCsv() {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
   closeReportModal();
-  showToast('Relat?rio CSV baixado.', 'success');
+  showToast('Relatório CSV baixado.', 'success');
 }
 
 async function exportReportPdf() {
@@ -1315,7 +1361,7 @@ async function exportReportPdf() {
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <title>Relat?rio de Receitas Cadastradas</title>
+  <title>Relatório de Receitas Cadastradas</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 24px; color: #111; }
     h1 { font-size: 22px; margin: 0 0 6px; }
@@ -1326,10 +1372,10 @@ async function exportReportPdf() {
   </style>
 </head>
 <body>
-  <h1>Relat?rio de Receitas Cadastradas</h1>
+  <h1>Relatório de Receitas Cadastradas</h1>
   <p class="total">Total de receitas: ${rows.length}</p>
   <table>
-    <thead><tr><th>T?tulo</th><th>Categoria</th><th>Rendimento</th><th>Data de Inclus?o</th></tr></thead>
+    <thead><tr><th>Título</th><th>Categoria</th><th>Rendimento</th><th>Data de Inclusão</th></tr></thead>
     <tbody>${body || '<tr><td colspan="4">Nenhuma receita encontrada.</td></tr>'}</tbody>
   </table>
 </body>
@@ -1361,7 +1407,7 @@ async function exportReportPdf() {
     setTimeout(cleanup, 1500);
   } else {
     cleanup();
-    showToast('N?o foi poss?vel gerar o PDF.', 'error');
+    showToast('Não foi possível gerar o PDF.', 'error');
   }
 }
 
@@ -1388,34 +1434,50 @@ function bindEvents() {
   els.btnCancelReport?.addEventListener('click', closeReportModal);
   els.closeReportModal?.addEventListener('click', closeReportModal);
   els.reportModal?.addEventListener('click', (e) => { if (e.target === els.reportModal) closeReportModal(); });
-  els.btnReportCsv?.addEventListener('click', async () => { try { await exportReportCsv(); } catch (err) { showToast(err.message || 'Erro ao gerar relat?rio.', 'error'); } });
-  els.btnReportPdf?.addEventListener('click', async () => { try { await exportReportPdf(); } catch (err) { showToast(err.message || 'Erro ao gerar relat?rio.', 'error'); } });
+  els.btnReportCsv?.addEventListener('click', async () => { try { await exportReportCsv(); } catch (err) { showToast(err.message || 'Erro ao gerar relatório.', 'error'); } });
+  els.btnReportPdf?.addEventListener('click', async () => { try { await exportReportPdf(); } catch (err) { showToast(err.message || 'Erro ao gerar relatório.', 'error'); } });
   els.btnAddStage.addEventListener('click', () => addStageBlock({ nomeParte: '', ingredientes: [{}], passos: [''] }));
   els.recipeForm.addEventListener('submit', handleSaveRecipe);
 
   els.imagemArquivo?.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+      showToast('Selecione um arquivo de imagem válido.', 'error');
+      els.imagemArquivo.value = '';
+      return;
+    }
+    const maxBytes = 5 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      showToast('Imagem muito grande (máx. 5 MB).', 'error');
+      els.imagemArquivo.value = '';
+      return;
+    }
     try {
       const dataUrl = await readImageFileAsDataUrl(file);
-      els.recipeForm.elements.imagem_url.value = dataUrl;
+      const rem = els.recipeForm.querySelector('#removerImagemFlag');
+      if (rem) rem.value = '0';
+      // Mantém URL vazia quando usuário escolhe arquivo local (o arquivo vai no FormData)
       setImagePreview(dataUrl);
-      showToast('Imagem interna carregada.', 'success');
+      showToast('Imagem selecionada. Ela será enviada ao salvar.', 'success');
     } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
+      showToast(err.message || 'Não foi possível ler a imagem.', 'error');
       els.imagemArquivo.value = '';
     }
   });
 
-  els.recipeForm.elements.imagem_url?.addEventListener('input', (e) => {
+  document.getElementById('recipeForm')?.querySelector('[name="imagem_url"]')?.addEventListener('input', (e) => {
     setImagePreview(e.target.value);
+    const rem = els.recipeForm.querySelector('#removerImagemFlag');
+    if (rem) rem.value = e.target.value.trim() ? '0' : rem.value;
   });
 
   els.btnRemoverImagem?.addEventListener('click', () => {
     els.recipeForm.elements.imagem_url.value = '';
     if (els.imagemArquivo) els.imagemArquivo.value = '';
     setImagePreview('');
+    const hidden = els.recipeForm.querySelector('#removerImagemFlag');
+    if (hidden) hidden.value = '1';
   });
   els.btnEditRecipe.addEventListener('click', async () => {
     if (!state.currentRecipe || !state.currentRecipe.id) return;

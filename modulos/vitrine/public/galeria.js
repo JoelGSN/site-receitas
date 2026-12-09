@@ -1,10 +1,11 @@
 const state = {
   submenus: [],
   photos: [],
-  activeSubmenuId: 'all', // 'all' = Geral
+  activeSubmenuId: 'all',
   currentPhoto: null,
   editingPhotoId: null,
   auth: { authenticated: false, user: null },
+  pendingVisibilityIds: new Set(),
 };
 
 const els = {
@@ -30,6 +31,7 @@ const els = {
 
   submenuNameInput: document.getElementById('submenuNameInput'),
   btnCreateSubmenu: document.getElementById('btnCreateSubmenu'),
+  submenuDescInput: document.getElementById('submenuDescInput'),
 
   photoForm: document.getElementById('photoForm'),
   photoFile: document.getElementById('photoFile'),
@@ -53,16 +55,6 @@ const els = {
   btnEditPhoto: document.getElementById('btnEditPhoto'),
   btnDeletePhoto: document.getElementById('btnDeletePhoto'),
   toast: document.getElementById('toast'),
-
-  passwordModal: document.getElementById('passwordModal'),
-  closePasswordModal: document.getElementById('closePasswordModal'),
-  btnCancelPassword: document.getElementById('btnCancelPassword'),
-  changePasswordForm: document.getElementById('changePasswordForm'),
-  currentPassword: document.getElementById('currentPassword'),
-  newPassword: document.getElementById('newPassword'),
-  confirmNewPassword: document.getElementById('confirmNewPassword'),
-  passwordFeedback: document.getElementById('passwordFeedback'),
-  btnSavePassword: document.getElementById('btnSavePassword'),
 };
 
 function escapeHtml(value) {
@@ -87,12 +79,23 @@ async function api(url, options) {
   const res = await fetch(url, opts);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.error || data.erro || 'Erro na requisição.');
+    const err = new Error(data.error || data.erro || 'Erro na requisi\u00e7\u00e3o.');
     err.status = res.status;
     err.data = data;
     throw err;
   }
   return data;
+}
+
+function normalizeUploadUrl(rawUrl) {
+  if (!rawUrl) return '';
+  let url = String(rawUrl).trim().replace(/\\/g, '/');
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) return url;
+  if (url.startsWith('/uploads/')) return url;
+  if (url.startsWith('uploads/')) return '/' + url;
+  if (url.startsWith('/')) return url;
+  return '/uploads/' + url.replace(/^\/+/, '');
 }
 
 function formatDateBR(value) {
@@ -103,49 +106,76 @@ function formatDateBR(value) {
   return d.toLocaleDateString('pt-BR');
 }
 
+function photoMatchesSubmenu(photo, submenuId) {
+  if (photo == null) return false;
+  if (photo.submenu_id == null || String(photo.submenu_id).trim() === '') return false;
+  return String(photo.submenu_id) === String(submenuId);
+}
+function getVisibleSubmenus() {
+  return state.submenus.filter((s) => s && s.id != null);
+}
+function getPhotosForSubmenu(id) {
+  return state.photos.filter((p) => photoMatchesSubmenu(p, id));
+}
 function photoCountForSubmenu(id) {
-  return state.photos.filter((p) => Number(p.submenu_id) === Number(id)).length;
+  return getPhotosForSubmenu(id).length;
 }
 
 function getActiveSubmenuName() {
   if (state.activeSubmenuId === 'all') return 'Geral';
-  const found = state.submenus.find((s) => Number(s.id) === Number(state.activeSubmenuId));
+  const found = state.submenus.find((s) => String(s.id) === String(state.activeSubmenuId));
   return found ? found.nome : 'Geral';
 }
 
 function getFilteredPhotos() {
-  if (state.activeSubmenuId === 'all') return state.photos;
-  return state.photos.filter((p) => Number(p.submenu_id) === Number(state.activeSubmenuId));
+  if (state.activeSubmenuId === 'all') return [...state.photos];
+  return getPhotosForSubmenu(state.activeSubmenuId);
 }
 
 function renderSubmenuSidebar() {
   if (!els.submenuList) return;
-  const total = state.photos.length;
+  const submenus = getVisibleSubmenus();
+  const total = submenus.reduce((acc, item) => acc + photoCountForSubmenu(item.id), 0);
   const items = [
     { id: 'all', nome: 'Geral', count: total },
-    ...state.submenus.map((s) => ({ id: s.id, nome: s.nome, count: photoCountForSubmenu(s.id) })),
+    ...submenus.map((sm) => ({ id: sm.id, nome: sm.nome, count: photoCountForSubmenu(sm.id) })),
   ];
   els.submenuList.innerHTML = items.map((item) => {
     const active = String(state.activeSubmenuId) === String(item.id) ? ' active' : '';
-    return `
-      <button type="button" class="g-submenu-item${active}" data-submenu-id="${escapeHtml(item.id)}">
-        <span class="g-submenu-name">${escapeHtml(item.nome)}</span>
-        <span class="g-count">${item.count}</span>
-      </button>`;
+    return '<button type="button" class="g-submenu-item' + active + '" data-submenu-id="' + escapeHtml(item.id) + '">' +
+      '<span class="g-submenu-name">' + escapeHtml(item.nome) + '</span>' +
+      '<span class="g-count">' + item.count + '</span>' +
+    '</button>';
   }).join('');
 }
 
 function renderSubmenuManageList() {
   if (!els.submenuManageList) return;
   if (!state.submenus.length) {
-    els.submenuManageList.innerHTML = '<p class="g-hint" style="margin:6px 0 0;">Nenhum submenu criado ainda.</p>';
+    els.submenuManageList.innerHTML = '<p class="g-hint" style="margin:6px 0 0;">Nenhuma categoria cadastrada ainda.</p>';
     return;
   }
-  els.submenuManageList.innerHTML = state.submenus.map((s) => `
-    <span class="g-manage-pill">
-      <span>${escapeHtml(s.nome)}</span>
-      <button type="button" data-delete-submenu="${escapeHtml(s.id)}" aria-label="Remover submenu ${escapeHtml(s.nome)}" title="Remover">&times;</button>
-    </span>`).join('');
+  els.submenuManageList.innerHTML = state.submenus.map((s) => {
+    const visivel = Number(s.visivel) !== 0;
+    const desc = escapeHtml(s.descricao || '');
+    return `
+    <div class="g-manage-pill ${visivel ? '' : 'is-hidden-cat'}" data-submenu-row="${escapeHtml(s.id)}">
+      <div class="g-manage-pill-top">
+        <span class="g-manage-pill-name">${escapeHtml(s.nome)}</span>
+        <span class="g-manage-pill-actions">
+          <label class="cat-vis-wrap cat-vis-wrap-manage" title="Vis\u00edvel para visitantes (marque para exibir / desmarque para ocultar)">
+            <input type="checkbox" class="cat-visibility-flag" data-toggle-visibilidade="${escapeHtml(s.id)}" ${visivel ? 'checked' : ''} aria-label="Categoria vis\u00edvel para visitantes">
+            <span class="cat-vis-text">${visivel ? 'Vis\u00edvel' : 'Oculta'}</span>
+          </label>
+          <button type="button" data-delete-submenu="${escapeHtml(s.id)}" aria-label="Excluir categoria ${escapeHtml(s.nome)}" title="Excluir categoria">&times;</button>
+        </span>
+      </div>
+      <div class="g-manage-pill-desc-row">
+        <input type="text" class="g-input g-input-sm g-submenu-desc-edit" data-submenu-desc="${escapeHtml(s.id)}" value="${desc}" maxlength="180" placeholder="Descri\u00e7\u00e3o / aviso do grupo (opcional)">
+        <button type="button" class="g-btn g-btn-ghost g-btn-xs" data-save-submenu="${escapeHtml(s.id)}">Salvar</button>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 function renderSubmenuSelect() {
@@ -153,76 +183,105 @@ function renderSubmenuSelect() {
   const term = String((els.photoSubmenuSearch && els.photoSubmenuSearch.value) || '').trim().toLowerCase();
   const filtered = state.submenus.filter((s) => String(s.nome || '').toLowerCase().includes(term));
   const current = String(els.photoSubmenu.value || '');
-  const options = ['<option value="">Geral (sem submenu)</option>']
+  const options = ['<option value="">Sem categoria</option>']
     .concat(filtered.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.nome)}</option>`));
   els.photoSubmenu.innerHTML = options.join('');
   if (current && Array.from(els.photoSubmenu.options).some((o) => o.value === current)) {
     els.photoSubmenu.value = current;
+  } else if (current) {
+    const opt = document.createElement('option');
+    opt.value = current;
+    opt.textContent = 'Categoria original (indispon\u00edvel)';
+    els.photoSubmenu.appendChild(opt);
+    els.photoSubmenu.value = current;
   }
 }
 
-function renderPhotoCard(p) {
-  const tag = p.submenu_nome ? escapeHtml(p.submenu_nome) : 'Geral';
-  const title = escapeHtml(p.titulo || 'Sem título');
-  const desc = escapeHtml(p.descricao || 'Sem descrição.');
-  const img = escapeHtml(p.imagem_url || "");
-  return `
-      <article class="g-card" data-photo-id="${escapeHtml(p.id)}" tabindex="0" role="button" aria-label="Abrir foto ${title}">
-        <div class="g-card-media">
-          <img src="${img}" alt="${title}" loading="lazy" />
-        </div>
-        <div class="g-card-body">
-          <p class="g-tag">${tag}</p>
-          <h3 class="g-card-title">${title}</h3>
-          <p class="g-card-desc">${desc}</p>
-        </div>
-      </article>`;
+function normalizeFocusY(value) {
+  const v = String(value == null ? '' : value).trim().toLowerCase();
+  if (v === 'top' || v === 'bottom' || v === 'center') return v;
+  return 'center';
 }
 
+function renderPhotoCard(p) {
+  const safeTitle = escapeHtml(p.titulo || 'Sem t\u00edtulo');
+  const safeDesc = escapeHtml(p.descricao || '').replace(/\n/g, '<br>');
+  const img = normalizeUploadUrl(p.imagem_url || p.url || (p.arquivo ? '/uploads/' + String(p.arquivo).replace(/^\/+/, '') : ''));
+  const canManage = isAuthenticated();
+  const visivel = p.submenu_id == null ? true : Number(p.submenu_visivel) !== 0;
+  const hiddenBadge = (canManage && p.submenu_id != null && !visivel) ? '<span class="g-card-hidden">Oculta</span>' : '';
+  const focusY = normalizeFocusY(p.foco_y);
+
+  return `
+  <article class="g-card ${(!visivel && canManage) ? 'is-hidden-cat' : ''}" data-photo-id="${p.id}" data-submenu-id="${p.submenu_id == null ? '' : String(p.submenu_id)}" role="button" tabindex="0" aria-label="Abrir foto ${safeTitle}">
+    <div class="g-card-media">
+      <img src="${escapeHtml(img)}" alt="${safeTitle}" loading="lazy" style="object-position:${focusY};">
+    </div>
+    <div class="g-card-body">
+      <div class="g-card-topline">
+        <span class="g-tag">${escapeHtml(p.submenu_nome || 'Sem categoria')}</span>
+        ${hiddenBadge}
+      </div>
+      <h3 class="g-card-title">${safeTitle}</h3>
+      <p class="g-card-desc">${safeDesc || '<span class="muted">Sem descri\u00e7\u00e3o</span>'}</p>
+    </div>
+  </article>`;
+}
 function renderFeed() {
   if (!els.photoFeed) return;
   const list = getFilteredPhotos();
   const activeName = getActiveSubmenuName();
+  const totalGeral = getVisibleSubmenus().reduce((acc, s) => acc + photoCountForSubmenu(s.id), 0);
   if (els.feedTitle) els.feedTitle.textContent = activeName;
-  if (els.feedSub) els.feedSub.textContent = activeName === "Geral" ? "Todas as fotos publicadas" : `Fotos em "${activeName}"`;
-  if (els.photoCount) els.photoCount.textContent = String(list.length);
+  if (els.feedSub) els.feedSub.textContent = activeName === 'Geral' ? 'Todas as fotos publicadas' : `Fotos em "${activeName}"`;
+  if (els.photoCount) els.photoCount.textContent = String(state.activeSubmenuId === 'all' ? totalGeral : list.length);
+  if (els.feedCount) els.feedCount.textContent = `${state.activeSubmenuId === 'all' ? totalGeral : list.length} foto${(state.activeSubmenuId === 'all' ? totalGeral : list.length) === 1 ? '' : 's'}`;
 
   if (!list.length) {
-    els.photoFeed.classList.remove("is-grouped");
-    els.photoFeed.innerHTML = "";
-    if (els.emptyState) els.emptyState.classList.add("show");
+    els.photoFeed.classList.remove('is-grouped');
+    els.photoFeed.innerHTML = '';
+    if (els.emptyState) els.emptyState.classList.add('show');
     return;
   }
-  if (els.emptyState) els.emptyState.classList.remove("show");
+  if (els.emptyState) els.emptyState.classList.remove('show');
 
-  if (state.activeSubmenuId !== "all") {
-    els.photoFeed.classList.remove("is-grouped");
-    els.photoFeed.innerHTML = list.map(renderPhotoCard).join("");
+  if (state.activeSubmenuId !== 'all') {
+    const activeSub = state.submenus.find((sm) => String(sm.id) === String(state.activeSubmenuId));
+    const desc = activeSub && activeSub.descricao ? String(activeSub.descricao).trim() : '';
+    els.photoFeed.classList.remove('is-grouped');
+    const descHtml = desc ? `<div class="g-group-desc-wrap"><p class="g-group-desc">${escapeHtml(desc)}</p></div>` : '';
+    els.photoFeed.innerHTML = descHtml + list.map(renderPhotoCard).join('');
     return;
   }
-
   const groups = [];
-  state.submenus.forEach((s) => {
-    const photos = state.photos.filter((p) => Number(p.submenu_id) === Number(s.id));
-    if (photos.length) groups.push({ name: s.nome, photos });
+  getVisibleSubmenus().forEach((s) => {
+    const photos = getPhotosForSubmenu(s.id);
+    if (photos.length) groups.push({ name: s.nome, desc: s.descricao || '', photos });
   });
-  const semSubmenu = state.photos.filter((p) => !p.submenu_id);
-  if (semSubmenu.length) groups.push({ name: "Geral / Outros", photos: semSubmenu });
 
-  els.photoFeed.classList.add("is-grouped");
-  els.photoFeed.innerHTML = groups.map((group) => {
-    const countLabel = group.photos.length === 1 ? "1 foto" : `${group.photos.length} fotos`;
-    return `
+  const showGrouped = groups.length > 1 || (state.activeSubmenuId === 'all' && groups.length === 1);
+  if (showGrouped) {
+    els.photoFeed.classList.add('is-grouped');
+    els.photoFeed.innerHTML = groups.map((group) => {
+      const countLabel = group.photos.length === 1 ? '1 foto' : `${group.photos.length} fotos`;
+      const descHtml = group.desc ? `<p class="g-group-desc">${escapeHtml(group.desc)}</p>` : '';
+      return `
       <section class="g-section-group">
         <div class="g-section-header">
           <h3 class="g-section-title">${escapeHtml(group.name)}</h3>
           <span class="g-section-count">${countLabel}</span>
         </div>
+        ${descHtml}
         <div class="g-feed g-feed-cards">
-          ${group.photos.map(renderPhotoCard).join("")}
+          ${group.photos.map(renderPhotoCard).join('')}
         </div>
       </section>`;
-  }).join("");
+    }).join('');
+    return;
+  }
+
+  els.photoFeed.classList.remove('is-grouped');
+  els.photoFeed.innerHTML = list.map(renderPhotoCard).join('');
 }
 function renderAll() {
   renderSubmenuSidebar();
@@ -263,16 +322,11 @@ function setSubmenuFeedback(message, type) {
   els.submenuFeedback.className = 'g-form-feedback' + (type === 'success' ? ' success' : '');
 }
 
-function setPasswordFeedback(message, type) {
-  if (!els.passwordFeedback) return;
-  els.passwordFeedback.textContent = message || '';
-  els.passwordFeedback.className = 'g-form-feedback' + (type === 'success' ? ' success' : '');
-}
 
 function resetPhotoForm() {
   if (els.photoForm) els.photoForm.reset();
   if (els.photoFile) els.photoFile.value = '';
-  if (els.photoPreview) { els.photoPreview.removeAttribute('src'); els.photoPreview.alt = 'Pré-visualização'; }
+  if (els.photoPreview) { els.photoPreview.removeAttribute('src'); els.photoPreview.alt = 'Pr\u00e9-visualiza\u00e7\u00e3o'; }
   if (els.photoPreviewWrap) els.photoPreviewWrap.classList.remove('show');
   if (els.photoSubmenuSearch) els.photoSubmenuSearch.value = '';
   if (els.photoSubmenu) els.photoSubmenu.value = '';
@@ -284,26 +338,28 @@ async function handleCreateSubmenu() {
   const nome = String((els.submenuNameInput && els.submenuNameInput.value) || '').trim();
   setSubmenuFeedback('', '');
   if (!nome) {
-    setSubmenuFeedback('Informe o nome do submenu.', 'error');
-    showToast('Informe o nome do submenu.', 'error');
+    setSubmenuFeedback('Informe o nome da categoria.', 'error');
+    showToast('Informe o nome da categoria.', 'error');
     return;
   }
   if (els.btnCreateSubmenu) { els.btnCreateSubmenu.disabled = true; els.btnCreateSubmenu.textContent = 'Criando...'; }
+  const descricao = String((els.submenuDescInput && els.submenuDescInput.value) || '').trim();
   try {
     await api('/api/galeria/submenus', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nome }),
+      body: JSON.stringify({ nome, descricao, visivel: 1 }),
     });
     if (els.submenuNameInput) els.submenuNameInput.value = '';
-    setSubmenuFeedback('Submenu criado com sucesso.', 'success');
-    showToast('Submenu criado.', 'success');
+    if (els.submenuDescInput) els.submenuDescInput.value = '';
+    setSubmenuFeedback('Categoria criada com sucesso.', 'success');
+    showToast('Categoria criada.', 'success');
     await refreshAll();
   } catch (err) {
-    setSubmenuFeedback(err.message || 'Erro ao criar submenu.', 'error');
-    showToast(err.message || 'Erro ao criar submenu.', 'error');
+    setSubmenuFeedback(err.message || 'Erro ao criar categoria.', 'error');
+    showToast(err.message || 'Erro ao criar categoria.', 'error');
   } finally {
-    if (els.btnCreateSubmenu) { els.btnCreateSubmenu.disabled = false; els.btnCreateSubmenu.textContent = 'Criar Submenu'; }
+    if (els.btnCreateSubmenu) { els.btnCreateSubmenu.disabled = false; els.btnCreateSubmenu.textContent = 'Criar Categoria'; }
   }
 }
 
@@ -344,17 +400,17 @@ function openPostarFotoModal(photo) {
     }
     if (els.photoFile) els.photoFile.value = '';
     const titleEl = document.getElementById('postarFotoModalTitle');
-    if (titleEl) titleEl.textContent = 'Editar postagem';
     const eyebrow = document.getElementById('postarFotoEyebrow');
-    if (eyebrow) eyebrow.textContent = 'EDIÇÃO';
-    if (els.btnPublish) els.btnPublish.textContent = 'Salvar alterações';
+    if (titleEl) titleEl.textContent = 'Editar postagem';
+    if (eyebrow) eyebrow.textContent = 'EDI\u00c7\u00c3O';
+    if (els.btnPublish) els.btnPublish.textContent = 'Salvar altera\u00e7\u00f5es';
   } else {
     state.editingPhotoId = null;
     resetPhotoForm();
     const titleEl = document.getElementById('postarFotoModalTitle');
-    if (titleEl) titleEl.textContent = 'Postar Foto';
     const eyebrow = document.getElementById('postarFotoEyebrow');
-    if (eyebrow) eyebrow.textContent = 'NOVA PUBLICAÇÃO';
+    if (titleEl) titleEl.textContent = 'Postar Foto';
+    if (eyebrow) eyebrow.textContent = 'NOVA PUBLICA\u00c7\u00c3O';
     if (els.btnPublish) els.btnPublish.textContent = 'Publicar Foto';
   }
   openModal(els.postarFotoModal);
@@ -367,17 +423,26 @@ function closePostarFotoModal() {
 function openLightbox(photo) {
   state.currentPhoto = photo;
   if (!photo) return;
-  if (els.lightboxImage) { els.lightboxImage.src = photo.imagem_url || ''; els.lightboxImage.alt = photo.titulo || 'Foto'; }
+  if (els.lightboxImage) {
+    els.lightboxImage.src = photo.imagem_url || '';
+    els.lightboxImage.alt = photo.titulo || 'Foto';
+  }
   if (els.lightboxSubmenu) els.lightboxSubmenu.textContent = photo.submenu_nome || 'Geral';
-  if (els.lightboxTitle) els.lightboxTitle.textContent = photo.titulo || 'Sem t?tulo';
-  if (els.lightboxDesc) els.lightboxDesc.textContent = photo.descricao || 'Sem descri??o.';
+  if (els.lightboxTitle) els.lightboxTitle.textContent = photo.titulo || 'Sem t\u00edtulo';
+  if (els.lightboxDesc) els.lightboxDesc.textContent = photo.descricao || 'Sem descri\u00e7\u00e3o.';
   if (els.lightboxDate) {
     const d = formatDateBR(photo.criado_em);
     els.lightboxDate.textContent = d ? `Publicada em ${d}` : '';
   }
   const canEdit = isAuthenticated();
-  if (els.btnEditPhoto) { els.btnEditPhoto.hidden = !canEdit; els.btnEditPhoto.style.display = canEdit ? '' : 'none'; }
-  if (els.btnDeletePhoto) { els.btnDeletePhoto.hidden = !canEdit; els.btnDeletePhoto.style.display = canEdit ? '' : 'none'; }
+  if (els.btnEditPhoto) {
+    els.btnEditPhoto.hidden = !canEdit;
+    els.btnEditPhoto.style.display = canEdit ? '' : 'none';
+  }
+  if (els.btnDeletePhoto) {
+    els.btnDeletePhoto.hidden = !canEdit;
+    els.btnDeletePhoto.style.display = canEdit ? '' : 'none';
+  }
   openModal(els.lightboxModal);
 }
 
@@ -387,38 +452,89 @@ function closeLightbox() {
   if (els.lightboxImage) { els.lightboxImage.removeAttribute('src'); els.lightboxImage.alt = ''; }
 }
 
-function openPasswordModal() {
-  if (!isAuthenticated()) return;
-  setPasswordFeedback('', '');
-  if (els.changePasswordForm) els.changePasswordForm.reset();
-  openModal(els.passwordModal);
-  if (els.currentPassword) els.currentPassword.focus();
-}
-
-function closePasswordModal() {
-  closeModal(els.passwordModal);
-  if (els.changePasswordForm) els.changePasswordForm.reset();
-  setPasswordFeedback('', '');
-}
 
 async function handleDeleteSubmenu(id) {
   if (!isAuthenticated()) return;
-  const sub = state.submenus.find((s) => Number(s.id) === Number(id));
-  const nome = sub ? sub.nome : 'este submenu';
-  if (!window.confirm(`Excluir o submenu "${nome}"? As fotos continuam existindo e irão para "Geral".`)) return;
+  const sub = state.submenus.find((sm) => Number(sm.id) === Number(id));
+  const nome = sub ? sub.nome : 'esta categoria';
+  if (!window.confirm(`Excluir a categoria "${nome}"? As fotos continuam existindo e ir\u00e3o para "Geral".`)) return;
   try {
     await api(`/api/galeria/submenus/${id}`, { method: 'DELETE' });
     if (String(state.activeSubmenuId) === String(id)) state.activeSubmenuId = 'all';
     await refreshAll();
-    showToast('Submenu excluído.', 'success');
+    showToast('Categoria exclu\u00edda.', 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
 
+async function handleSaveSubmenuMeta(id) {
+  if (!isAuthenticated()) return;
+  const subId = Number(id);
+  if (!Number.isInteger(subId) || subId <= 0) return;
+  const row = els.submenuManageList ? els.submenuManageList.querySelector('[data-submenu-row="' + subId + '"]') : null;
+  const sub = state.submenus.find((sm) => Number(sm.id) === subId);
+  if (!sub) return;
+  const nome = String((sub && sub.nome) || '').trim();
+  const descEl = row ? row.querySelector('[data-submenu-desc]') : null;
+  const descricao = String((descEl && descEl.value) || '').trim();
+  try {
+    const data = await api('/api/galeria/submenus/' + subId, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome, descricao })
+    });
+    state.submenus = state.submenus.map((sm) => Number(sm.id) === subId ? Object.assign({}, sm, { descricao: (data && data.descricao) != null ? String(data.descricao) : descricao, nome: (data && data.nome) || nome }) : sm);
+    renderSubmenuSidebar();
+    renderSubmenuManageList();
+    renderFeed();
+    showToast('Categoria atualizada.', 'success');
+  } catch (err) {
+    showToast(err.message || 'Erro ao atualizar categoria.', 'error');
+  }
+}
+
+async function handleToggleSubmenuVisibility(id, visivel, checkboxEl) {
+  if (!isAuthenticated()) return;
+  const subId = Number(id);
+  if (!Number.isInteger(subId) || subId <= 0) return;
+  const key = String(subId);
+  if (state.pendingVisibilityIds.has(key)) return;
+  state.pendingVisibilityIds.add(key);
+  if (checkboxEl) checkboxEl.disabled = true;
+  try {
+    const res = await fetch('/api/galeria/submenus/' + encodeURIComponent(subId) + '/visibilidade', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ visivel: visivel ? 1 : 0 })
+    });
+    const text = await res.text();
+    let data = {};
+    try { data = JSON.parse(text); } catch (_) {}
+    if (!res.ok) {
+      if (checkboxEl) checkboxEl.checked = !visivel;
+      throw new Error((data && data.error) || ('HTTP ' + res.status));
+    }
+    const updatedVisivel = Number(data && data.visivel) === 0 ? 0 : 1;
+    state.submenus = state.submenus.map((sm) => Number(sm.id) === subId ? Object.assign({}, sm, { visivel: updatedVisivel }) : sm);
+    renderSubmenuSidebar();
+    renderSubmenuManageList();
+    renderSubmenuSelect();
+    renderFeed();
+    showToast(updatedVisivel ? 'Categoria vis\u00edvel para visitantes.' : 'Categoria oculta para visitantes.', 'success');
+  } catch (err) {
+    if (checkboxEl) checkboxEl.checked = !visivel;
+    showToast(err.message || 'Erro ao atualizar visibilidade da categoria.', 'error');
+  } finally {
+    state.pendingVisibilityIds.delete(key);
+    if (checkboxEl) checkboxEl.disabled = false;
+  }
+}
+
 async function handlePublishPhoto(e) {
   e.preventDefault();
-  if (!isAuthenticated()) { showToast('Faça login para publicar fotos.', 'error'); return; }
+  if (!isAuthenticated()) { showToast('Fa\u00e7a login para publicar fotos.', 'error'); return; }
   setFeedback('', '');
   const file = els.photoFile && els.photoFile.files && els.photoFile.files[0];
   const titulo = String((els.photoTitle && els.photoTitle.value) || '').trim();
@@ -427,7 +543,7 @@ async function handlePublishPhoto(e) {
   const isEdit = Boolean(state.editingPhotoId);
 
   if (!isEdit && !file) { setFeedback('Selecione uma imagem.', 'error'); return; }
-  if (!titulo) { setFeedback('Informe o título da foto.', 'error'); return; }
+  if (!titulo) { setFeedback('Informe o t\u00edtulo da foto.', 'error'); return; }
 
   const fd = new FormData();
   if (file) fd.append('imagem', file);
@@ -454,7 +570,7 @@ async function handlePublishPhoto(e) {
     setFeedback(err.message || (isEdit ? 'Erro ao salvar.' : 'Erro ao publicar.'), 'error');
     showToast(err.message, 'error');
   } finally {
-    if (els.btnPublish) { els.btnPublish.disabled = false; els.btnPublish.textContent = state.editingPhotoId ? 'Salvar alterações' : 'Publicar Foto'; }
+    if (els.btnPublish) { els.btnPublish.disabled = false; els.btnPublish.textContent = state.editingPhotoId ? 'Salvar altera\u00e7\u00f5es' : 'Publicar Foto'; }
   }
 }
 
@@ -466,7 +582,7 @@ async function handleDeletePhoto() {
     await api(`/api/galeria/fotos/${state.currentPhoto.id}`, { method: 'DELETE', cache: 'no-store' });
     await refreshAll();
     closeLightbox();
-    showToast('Foto excluída.', 'success');
+    showToast('Foto exclu\u00edda.', 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -476,40 +592,63 @@ function bindEvents() {
   if (els.btnOpenSubmenus) els.btnOpenSubmenus.addEventListener('click', () => { if (!isAuthenticated()) return; openSubmenusModal(); });
   if (els.closeSubmenusModal) els.closeSubmenusModal.addEventListener('click', closeSubmenusModal);
   if (els.btnCancelSubmenus) els.btnCancelSubmenus.addEventListener('click', closeSubmenusModal);
-  if (els.submenusModal) els.submenusModal.addEventListener('click', (e) => { if (e.target === els.submenusModal) { /* bloqueado */ } });
 
   if (els.btnOpenPostarFoto) els.btnOpenPostarFoto.addEventListener('click', () => { if (!isAuthenticated()) return; openPostarFotoModal(); });
   if (els.closePostarFotoModal) els.closePostarFotoModal.addEventListener('click', closePostarFotoModal);
   if (els.btnCancelPostarFoto) els.btnCancelPostarFoto.addEventListener('click', closePostarFotoModal);
-  if (els.postarFotoModal) els.postarFotoModal.addEventListener('click', (e) => { if (e.target === els.postarFotoModal) { /* bloqueado */ } });
 
   if (els.closeLightbox) els.closeLightbox.addEventListener('click', closeLightbox);
-  if (els.lightboxModal) els.lightboxModal.addEventListener('click', (e) => { if (e.target === els.lightboxModal) { /* bloqueado */ } });
+  if (els.lightboxModal) {
+    els.lightboxModal.addEventListener('click', (e) => {
+      if (e.target === els.lightboxModal) closeLightbox();
+    });
+  }
 
-  if (els.closePasswordModal) els.closePasswordModal.addEventListener('click', closePasswordModal);
-  if (els.btnCancelPassword) els.btnCancelPassword.addEventListener('click', closePasswordModal);
-  if (els.passwordModal) els.passwordModal.addEventListener('click', (e) => { if (e.target === els.passwordModal) { /* bloqueado */ } });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closeLightbox(); closeSubmenusModal(); closePostarFotoModal(); closePasswordModal(); }
+    if (e.key === 'Escape') {
+      closeLightbox();
+      closeSubmenusModal();
+      closePostarFotoModal();
+    }
   });
 
   if (els.submenuList) {
     els.submenuList.addEventListener('click', (e) => {
+      if (e.target.closest('[data-toggle-visibilidade]') || e.target.closest('.cat-vis-wrap') || e.target.closest('.cat-vis-label')) return;
       const btn = e.target.closest('[data-submenu-id]');
       if (!btn) return;
       const val = btn.getAttribute('data-submenu-id');
-      state.activeSubmenuId = (val === 'all') ? 'all' : Number(val);
+      if (val === 'all') state.activeSubmenuId = 'all';
+      else state.activeSubmenuId = Number(val);
       renderSubmenuSidebar();
       renderFeed();
+    });
+    els.submenuList.addEventListener('change', (e) => {
+      const toggle = e.target.closest('[data-toggle-visibilidade]');
+      if (!toggle) return;
+      e.stopPropagation();
+      handleToggleSubmenuVisibility(toggle.getAttribute('data-toggle-visibilidade'), toggle.checked, toggle);
     });
   }
 
   if (els.submenuManageList) {
     els.submenuManageList.addEventListener('click', (e) => {
+      const saveBtn = e.target.closest('[data-save-submenu]');
+      if (saveBtn) {
+        handleSaveSubmenuMeta(saveBtn.getAttribute('data-save-submenu'));
+        return;
+      }
+      if (e.target.closest('[data-toggle-visibilidade]') || e.target.closest('.cat-vis-wrap') || e.target.closest('.cat-vis-label') || e.target.closest('[data-submenu-desc]')) return;
       const btn = e.target.closest('[data-delete-submenu]');
       if (!btn) return;
       handleDeleteSubmenu(btn.getAttribute('data-delete-submenu'));
+    });
+    els.submenuManageList.addEventListener('change', (e) => {
+      const toggle = e.target.closest('[data-toggle-visibilidade]');
+      if (!toggle) return;
+      e.stopPropagation();
+      handleToggleSubmenuVisibility(toggle.getAttribute('data-toggle-visibilidade'), toggle.checked, toggle);
     });
   }
 
@@ -550,7 +689,27 @@ function bindEvents() {
     openPostarFotoModal(photo);
   });
 
-  if (els.changePasswordForm) els.changePasswordForm.addEventListener('submit', handleChangePassword);
+
+  if (els.photoFeed) {
+    els.photoFeed.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-photo-id]');
+      if (!card) return;
+      const id = Number(card.getAttribute('data-photo-id'));
+      if (!Number.isFinite(id)) return;
+      const photo = state.photos.find((p) => Number(p.id) === id);
+      if (photo) openLightbox(photo);
+    });
+    els.photoFeed.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('[data-photo-id]');
+      if (!card) return;
+      e.preventDefault();
+      const id = Number(card.getAttribute('data-photo-id'));
+      if (!Number.isFinite(id)) return;
+      const photo = state.photos.find((p) => Number(p.id) === id);
+      if (photo) openLightbox(photo);
+    });
+  }
 }
 
 function isAuthenticated() {
@@ -558,21 +717,7 @@ function isAuthenticated() {
 }
 
 function renderNav() {
-  if (!els.siteNav) return;
-  if (!isAuthenticated()) {
-    els.siteNav.innerHTML = '<a class="site-nav-link nav-guest-only" id="btnLoginNav" href="/login.html">Login</a>';
-    return;
-  }
-  els.siteNav.innerHTML = ''
-    + '<a class="site-nav-link is-active" href="/" aria-current="page">Vitrine de Fotos</a>'
-    + '<a class="site-nav-link" href="/receitas.html">Receitas</a>'
-    + '<button class="site-nav-link nav-logout-btn" id="btnOpenPassword" type="button">Trocar senha</button>'
-    + '<button class="site-nav-link nav-logout-btn" id="btnLogout" type="button">Sair</button>';
-
-  const btnOpenPassword = document.getElementById('btnOpenPassword');
-  const btnLogout = document.getElementById('btnLogout');
-  if (btnOpenPassword) btnOpenPassword.addEventListener('click', openPasswordModal);
-  if (btnLogout) btnLogout.addEventListener('click', handleLogout);
+  // Navega\u00e7\u00e3o padronizada por /auth/auth-bar.js
 }
 
 function removeAdminElsForGuest() {
@@ -582,17 +727,22 @@ function removeAdminElsForGuest() {
   if (els.heroActions && !els.heroActions.querySelector('button,a')) {
     els.heroActions.remove();
   }
-  // remove admin modals from DOM for visitors (only vitrine feed/sidebar/lightbox remain)
-  const adminModals = [els.submenusModal, els.postarFotoModal, els.passwordModal];
-  adminModals.forEach((m) => { if (m && m.parentNode) m.parentNode.removeChild(m); });
+  // Mant\u00e9m apenas vitrine/feed/sidebar/lightbox para visitantes
+  [els.submenusModal, els.postarFotoModal].forEach((m) => { if (m && m.parentNode) m.parentNode.removeChild(m); });
 }
 
 function applyAuthUI() {
   const auth = isAuthenticated();
   document.body.classList.toggle('is-public-guest', !auth);
   document.body.classList.toggle('is-authenticated', auth);
-  renderNav();
-  if (!auth) removeAdminElsForGuest();
+  if (auth) {
+    if (els.btnOpenSubmenus) { els.btnOpenSubmenus.hidden = false; els.btnOpenSubmenus.style.display = ''; }
+    if (els.btnOpenPostarFoto) { els.btnOpenPostarFoto.hidden = false; els.btnOpenPostarFoto.style.display = ''; }
+    if (els.btnEditPhoto) { els.btnEditPhoto.hidden = false; els.btnEditPhoto.style.display = ''; }
+    if (els.btnDeletePhoto) { els.btnDeletePhoto.hidden = false; els.btnDeletePhoto.style.display = ''; }
+  } else {
+    removeAdminElsForGuest();
+  }
 }
 
 async function loadAuthState() {
@@ -605,13 +755,18 @@ async function loadAuthState() {
   } catch (_) {
     state.auth = { authenticated: false, user: null };
   }
+  window.__AUTH__ = state.auth;
   applyAuthUI();
 }
 
+function setPasswordFeedback(message, type) {
+  if (!els.passwordFeedback) return;
+  els.passwordFeedback.textContent = message || '';
+  els.passwordFeedback.className = 'g-form-feedback' + (type === 'success' ? ' success' : '');
+}
+
 async function handleLogout() {
-  try {
-    await api('/api/auth/logout', { method: 'POST' });
-  } catch (_) { /* ignora */ }
+  try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) {}
   window.location.href = '/';
 }
 
@@ -622,36 +777,21 @@ async function handleChangePassword(e) {
   const currentPassword = String((els.currentPassword && els.currentPassword.value) || '');
   const newPassword = String((els.newPassword && els.newPassword.value) || '');
   const confirmNewPassword = String((els.confirmNewPassword && els.confirmNewPassword.value) || '');
-
-  if (!currentPassword || !newPassword || !confirmNewPassword) {
-    setPasswordFeedback('Preencha todos os campos.', 'error');
-    return;
-  }
-  if (newPassword.length < 6) {
-    setPasswordFeedback('A nova senha deve ter pelo menos 6 caracteres.', 'error');
-    return;
-  }
-  if (newPassword !== confirmNewPassword) {
-    setPasswordFeedback('A confirmação da nova senha não confere.', 'error');
-    return;
-  }
-  if (currentPassword === newPassword) {
-    setPasswordFeedback('A nova senha deve ser diferente da senha atual.', 'error');
-    return;
-  }
-
+  if (!currentPassword || !newPassword || !confirmNewPassword) { setPasswordFeedback('Preencha todos os campos.', 'error'); return; }
+  if (newPassword.length < 6) { setPasswordFeedback('A nova senha deve ter pelo menos 6 caracteres.', 'error'); return; }
+  if (newPassword !== confirmNewPassword) { setPasswordFeedback('A confirma\u00e7\u00e3o da nova senha n\u00e3o confere.', 'error'); return; }
+  if (currentPassword === newPassword) { setPasswordFeedback('A nova senha deve ser diferente da senha atual.', 'error'); return; }
   if (els.btnSavePassword) { els.btnSavePassword.disabled = true; els.btnSavePassword.textContent = 'Salvando...'; }
   try {
     const data = await api('/api/auth/change-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ currentPassword, newPassword, confirmNewPassword })
     });
     setPasswordFeedback((data && data.message) || 'Senha alterada com sucesso.', 'success');
     if (els.changePasswordForm) els.changePasswordForm.reset();
     showToast('Senha alterada com sucesso.', 'success');
   } catch (err) {
-    setPasswordFeedback(err.message || 'Não foi possível alterar a senha.', 'error');
+    setPasswordFeedback(err.message || 'N\u00e3o foi poss\u00edvel alterar a senha.', 'error');
   } finally {
     if (els.btnSavePassword) { els.btnSavePassword.disabled = false; els.btnSavePassword.textContent = 'Salvar nova senha'; }
   }
@@ -663,7 +803,8 @@ async function init() {
   try {
     await refreshAll();
   } catch (err) {
-    showToast(err.message || 'Erro ao carregar a vitrine.', 'error');
+    console.error('[vitrine] erro ao carregar:', err);
+    showToast((err && err.message) || 'Erro ao carregar a vitrine.', 'error');
   }
 }
 

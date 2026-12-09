@@ -1,4 +1,4 @@
-﻿html { overflow-y: scroll; scroll-behavior: smooth; }
+html { overflow-y: scroll; scroll-behavior: smooth; }
 *, *::before, *::after { box-sizing: border-box; }
 img { display: block; max-width: 100%; }
 button { font: inherit; color: inherit; background: none; border: none; padding: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -31,7 +31,7 @@ body.page-galeria {
 /* =========================
    MODULO VITRINE
    ========================= */
-/* Cabe?alho */
+/* Cabecalho */
 .g-hero {
   padding-top: 32px;
   padding-bottom: 24px;
@@ -70,7 +70,7 @@ body.page-galeria {
 .g-hero-sub { margin: 12px 0 0; font-size: 1rem; color: var(--ink-muted); max-width: 560px; }
 .g-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
-/* Bot?es */
+/* Botoes */
 .g-btn {
   display: inline-flex;
   align-items: center;
@@ -186,9 +186,10 @@ body.page-galeria {
 
 .g-feed {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 24px;
   width: 100%;
+  margin-top: 28px;
 }
 .g-feed.is-grouped {
   display: flex;
@@ -225,8 +226,8 @@ body.page-galeria {
 .photo-grid,
 .cards-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 24px;
   width: 100%;
 }
 .g-card,
@@ -263,8 +264,9 @@ body.page-galeria {
 .photo-card img,
 .gallery-card img,
 .card-thumb {
-  height: 260px;
+  aspect-ratio: 4 / 5;
   width: 100%;
+  height: auto;
   object-fit: cover;
   object-position: center;
   display: block;
@@ -276,21 +278,25 @@ body.page-galeria {
   padding: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 0;
   background: #ffffff;
+  text-align: center;
 }
 .g-card-body .g-tag,
 .photo-card-body .g-tag,
 .card-info .g-tag {
-  margin: 10px 14px;
+  margin: 10px auto;
+  align-self: center;
 }
 .g-card-body > .g-tag-wrap,
 .g-card-body > .g-card-line { border-bottom: 1px solid #eadfd6; padding: 10px 14px; }
 
 .g-tag {
   display: inline-block;
-  align-self: flex-start;
-  margin: 0;
+  align-self: center;
+  margin-left: auto;
+  margin-right: auto;
   background: #f6ebe4;
   color: #b85d3b;
   border: 1px solid #e6cfc0;
@@ -302,16 +308,20 @@ body.page-galeria {
   letter-spacing: 0.02em;
 }
 .g-card-body { border-top: 0; }
-.g-card-body .g-tag { margin: 10px 14px; }
+.g-card-body .g-tag { margin: 10px auto; align-self: center; }
 .g-card-body .g-card-title {
   margin: 0;
   padding: 10px 14px;
   border-top: 1px solid #eadfd6;
   border-bottom: 1px solid #eadfd6;
+  width: 100%;
+  text-align: center;
 }
 .g-card-body .g-card-desc {
   margin: 0;
   padding: 10px 14px 12px 14px;
+  width: 100%;
+  text-align: center;
 }
 .g-card-title {
   margin: 0;
@@ -319,6 +329,8 @@ body.page-galeria {
   font-weight: 700;
   color: #2b211a;
   line-height: 1.3;
+  text-align: center;
+  width: 100%;
 }
 .g-card-desc {
   margin: 0;
@@ -330,6 +342,8 @@ body.page-galeria {
   -webkit-box-orient: vertical;
   overflow: hidden;
   min-height: 2.8em;
+  text-align: center;
+  width: 100%;
 }
 
 .g-empty {
@@ -347,7 +361,7 @@ body.page-galeria {
 .g-empty h3 { margin: 0 0 6px; font-family: 'Fraunces', Georgia, serif; font-size: 1.5rem; color: var(--ink); }
 .g-empty p { margin: 0; }
 
-/* Modais (ocultos por padr?o, abrem com .open) */
+/* Modais (ocultos por padrao, abrem com .open) */
 .g-modal-overlay {
   position: fixed;
   inset: 0;
@@ -622,11 +636,8 @@ body.page-galeria {
 .g-toast.success { background: #5f7a5a; }
 
 /* Responsivo */
-@media (max-width: 1100px) {
-  .g-feed, .g-feed-cards, .photo-grid, .cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 1024px) {
-  .g-feed, .g-feed-cards, .photo-grid, .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 768px) {
+  .g-feed, .g-feed-cards, .photo-grid, .cards-grid { grid-template-columns: 1fr; gap: 24px; }
 }
 @media (max-width: 860px) {
   .g-lightbox {
@@ -651,8 +662,13 @@ body.page-galeria {
   .g-submenu-list { flex-direction: row; flex-wrap: wrap; }
   .g-submenu-item { width: auto; }
 }
-@media (max-width: 780px) {
-  .g-feed, .g-feed-cards, .photo-grid, .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 480px) {
+  .g-feed, .g-feed-cards, .photo-grid, .cards-grid { grid-template-columns: 1fr; gap: 16px; }
+  .g-card-media img,
+  .g-card img,
+  .photo-card img,
+  .gallery-card img,
+  .card-thumb { aspect-ratio: 4 / 5; height: auto; }
 }
 @media (max-width: 680px) {
   .g-hero { padding: 20px 0; }
@@ -704,4 +720,41 @@ body.page-galeria {
   .g-modal-card .g-modal-body-scroll { padding: 16px 16px 20px 16px; }
   .g-modal-card .g-modal-footer.g-form-actions { padding: 12px 16px; flex-wrap: wrap; }
   .g-modal-card .g-modal-footer .g-btn { flex: 1 1 140px; }
+}
+
+
+/* Visibilidade de categorias (admin) */
+.g-submenu-right { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; flex-shrink: 0; }
+.cat-vis-wrap { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.cat-visibility-flag { width: 16px; height: 16px; accent-color: #c46d49; cursor: pointer; margin: 0; }
+.g-vis-badge { display: inline-block; margin-left: 8px; padding: 2px 7px; border-radius: 999px; font-size: 0.68rem; font-weight: 700; background: #efe6df; color: #8a7668; vertical-align: middle; }
+.g-submenu-item.is-hidden-cat { opacity: 0.62; }
+.g-manage-pill-name { flex: 1; min-width: 0; }
+.g-manage-pill-actions { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
+.cat-vis-wrap-manage .cat-vis-text { font-size: 0.8rem; color: #7a6d63; min-width: 44px; }
+.g-manage-pill.is-hidden-cat { opacity: 0.72; }
+
+
+/* Grupo: descricao */
+.g-group-desc, .g-group-desc-wrap .g-group-desc {
+  margin: 0 2px 14px;
+  color: #7a5a4d;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  font-style: italic;
+}
+.g-group-desc-wrap { margin: 0 0 10px; }
+
+/* Modal categorias: descricao */
+.g-submenu-create-desc { margin-top: 12px; }
+.g-textarea-sm { min-height: 56px; padding-top: 10px; padding-bottom: 10px; }
+.g-manage-pill { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.g-manage-pill-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.g-manage-pill-desc-row { display: flex; align-items: center; gap: 8px; }
+.g-input-sm { min-height: 38px; padding: 8px 10px; font-size: 0.84rem; }
+.g-btn-xs { min-height: 38px; padding: 8px 12px; font-size: 0.8rem; white-space: nowrap; }
+.g-submenu-desc-edit { flex: 1; min-width: 0; }
+@media (max-width: 680px) {
+  .g-manage-pill-desc-row { flex-direction: column; align-items: stretch; }
+  .g-btn-xs { width: 100%; }
 }

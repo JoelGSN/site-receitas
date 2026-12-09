@@ -9,12 +9,13 @@ const createVitrineRouter = require('./modulos/vitrine/vitrine.routes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const ROOT_DIR = __dirname;
-const DB_PATH = path.join(ROOT_DIR, 'receitas.db');
-const UPLOADS_DIR = path.join(ROOT_DIR, 'uploads');
+const ROOT_DIR = path.resolve(__dirname);
+const DB_PATH = path.resolve(ROOT_DIR, 'receitas.db');
+const UPLOADS_DIR = path.resolve(ROOT_DIR, 'uploads');
 
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(path.join(ROOT_DIR, 'public', 'uploads', 'galeria'), { recursive: true });
+fs.mkdirSync(path.join(ROOT_DIR, 'public', 'uploads', 'receitas'), { recursive: true });
 
 const upload = multer({ dest: UPLOADS_DIR });
 
@@ -23,6 +24,8 @@ app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 // Arquivos compartilhados (site-nav.css, index portal, uploads servidos, etc.)
 app.use(express.static(path.join(ROOT_DIR, 'public')));
+// Compatibilidade: uploads legados salvos fora de public/uploads
+app.use('/uploads', express.static(path.join(ROOT_DIR, 'uploads')));
 // Modulos (cada um com seu public isolado)
 app.use('/receitas', express.static(path.join(ROOT_DIR, 'modulos', 'receitas', 'public')));
 app.use('/vitrine', express.static(path.join(ROOT_DIR, 'modulos', 'vitrine', 'public')));
@@ -30,7 +33,13 @@ app.use('/vitrine', express.static(path.join(ROOT_DIR, 'modulos', 'vitrine', 'pu
 app.use(express.static(path.join(ROOT_DIR, 'modulos', 'receitas', 'public')));
 app.use(express.static(path.join(ROOT_DIR, 'modulos', 'vitrine', 'public')));
 
-const db = new sqlite3.Database(DB_PATH);
+const db = new sqlite3.Database(DB_PATH, (err) => {
+  if (err) {
+    console.error('Erro ao abrir o banco de dados:', DB_PATH, err.message);
+  } else {
+    console.log('Banco de dados vinculado:', DB_PATH);
+  }
+});
 
 db.serialize(() => {
   db.run(`

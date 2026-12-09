@@ -1,12 +1,14 @@
-﻿const state = {
+const state = {
   submenus: [],
   photos: [],
   activeSubmenuId: 'all', // 'all' = Geral
   currentPhoto: null,
   editingPhotoId: null,
+  auth: { authenticated: false, user: null },
 };
 
 const els = {
+  siteNav: document.getElementById('siteNav'),
   submenuList: document.getElementById('submenuList'),
   submenuManageList: document.getElementById('submenuManageList'),
   photoFeed: document.getElementById('photoFeed'),
@@ -15,6 +17,7 @@ const els = {
   feedTitle: document.getElementById('feedTitle'),
   feedSub: document.getElementById('feedSub'),
 
+  heroActions: document.getElementById('heroActions'),
   btnOpenSubmenus: document.getElementById('btnOpenSubmenus'),
   submenusModal: document.getElementById('submenusModal'),
   closeSubmenusModal: document.getElementById('closeSubmenusModal'),
@@ -50,6 +53,16 @@ const els = {
   btnEditPhoto: document.getElementById('btnEditPhoto'),
   btnDeletePhoto: document.getElementById('btnDeletePhoto'),
   toast: document.getElementById('toast'),
+
+  passwordModal: document.getElementById('passwordModal'),
+  closePasswordModal: document.getElementById('closePasswordModal'),
+  btnCancelPassword: document.getElementById('btnCancelPassword'),
+  changePasswordForm: document.getElementById('changePasswordForm'),
+  currentPassword: document.getElementById('currentPassword'),
+  newPassword: document.getElementById('newPassword'),
+  confirmNewPassword: document.getElementById('confirmNewPassword'),
+  passwordFeedback: document.getElementById('passwordFeedback'),
+  btnSavePassword: document.getElementById('btnSavePassword'),
 };
 
 function escapeHtml(value) {
@@ -70,9 +83,15 @@ function showToast(message, type) {
 }
 
 async function api(url, options) {
-  const res = await fetch(url, options);
+  const opts = Object.assign({ credentials: 'same-origin' }, options || {});
+  const res = await fetch(url, opts);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || data.erro || 'Erro na requisição.');
+  if (!res.ok) {
+    const err = new Error(data.error || data.erro || 'Erro na requisição.');
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 
@@ -137,7 +156,6 @@ function renderSubmenuSelect() {
   const options = ['<option value="">Geral (sem submenu)</option>']
     .concat(filtered.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.nome)}</option>`));
   els.photoSubmenu.innerHTML = options.join('');
-  // preserva sele??o se ainda existir
   if (current && Array.from(els.photoSubmenu.options).some((o) => o.value === current)) {
     els.photoSubmenu.value = current;
   }
@@ -227,7 +245,6 @@ async function refreshAll() {
   const [subRes, photoRes] = await Promise.allSettled([loadSubmenus(), loadPhotos()]);
   if (subRes.status === 'rejected') throw subRes.reason;
   if (photoRes.status === 'rejected') throw photoRes.reason;
-  // se o submenu ativo foi removido, volta pro Geral
   if (state.activeSubmenuId !== 'all' && !state.submenus.some((s) => Number(s.id) === Number(state.activeSubmenuId))) {
     state.activeSubmenuId = 'all';
   }
@@ -244,6 +261,12 @@ function setSubmenuFeedback(message, type) {
   if (!els.submenuFeedback) return;
   els.submenuFeedback.textContent = message || '';
   els.submenuFeedback.className = 'g-form-feedback' + (type === 'success' ? ' success' : '');
+}
+
+function setPasswordFeedback(message, type) {
+  if (!els.passwordFeedback) return;
+  els.passwordFeedback.textContent = message || '';
+  els.passwordFeedback.className = 'g-form-feedback' + (type === 'success' ? ' success' : '');
 }
 
 function resetPhotoForm() {
@@ -346,12 +369,15 @@ function openLightbox(photo) {
   if (!photo) return;
   if (els.lightboxImage) { els.lightboxImage.src = photo.imagem_url || ''; els.lightboxImage.alt = photo.titulo || 'Foto'; }
   if (els.lightboxSubmenu) els.lightboxSubmenu.textContent = photo.submenu_nome || 'Geral';
-  if (els.lightboxTitle) els.lightboxTitle.textContent = photo.titulo || 'Sem título';
-  if (els.lightboxDesc) els.lightboxDesc.textContent = photo.descricao || 'Sem descrição.';
+  if (els.lightboxTitle) els.lightboxTitle.textContent = photo.titulo || 'Sem t?tulo';
+  if (els.lightboxDesc) els.lightboxDesc.textContent = photo.descricao || 'Sem descri??o.';
   if (els.lightboxDate) {
     const d = formatDateBR(photo.criado_em);
     els.lightboxDate.textContent = d ? `Publicada em ${d}` : '';
   }
+  const canEdit = isAuthenticated();
+  if (els.btnEditPhoto) { els.btnEditPhoto.hidden = !canEdit; els.btnEditPhoto.style.display = canEdit ? '' : 'none'; }
+  if (els.btnDeletePhoto) { els.btnDeletePhoto.hidden = !canEdit; els.btnDeletePhoto.style.display = canEdit ? '' : 'none'; }
   openModal(els.lightboxModal);
 }
 
@@ -361,7 +387,22 @@ function closeLightbox() {
   if (els.lightboxImage) { els.lightboxImage.removeAttribute('src'); els.lightboxImage.alt = ''; }
 }
 
+function openPasswordModal() {
+  if (!isAuthenticated()) return;
+  setPasswordFeedback('', '');
+  if (els.changePasswordForm) els.changePasswordForm.reset();
+  openModal(els.passwordModal);
+  if (els.currentPassword) els.currentPassword.focus();
+}
+
+function closePasswordModal() {
+  closeModal(els.passwordModal);
+  if (els.changePasswordForm) els.changePasswordForm.reset();
+  setPasswordFeedback('', '');
+}
+
 async function handleDeleteSubmenu(id) {
+  if (!isAuthenticated()) return;
   const sub = state.submenus.find((s) => Number(s.id) === Number(id));
   const nome = sub ? sub.nome : 'este submenu';
   if (!window.confirm(`Excluir o submenu "${nome}"? As fotos continuam existindo e irão para "Geral".`)) return;
@@ -377,6 +418,7 @@ async function handleDeleteSubmenu(id) {
 
 async function handlePublishPhoto(e) {
   e.preventDefault();
+  if (!isAuthenticated()) { showToast('Faça login para publicar fotos.', 'error'); return; }
   setFeedback('', '');
   const file = els.photoFile && els.photoFile.files && els.photoFile.files[0];
   const titulo = String((els.photoTitle && els.photoTitle.value) || '').trim();
@@ -417,7 +459,7 @@ async function handlePublishPhoto(e) {
 }
 
 async function handleDeletePhoto() {
-  if (!state.currentPhoto) return;
+  if (!isAuthenticated() || !state.currentPhoto) return;
   const nome = state.currentPhoto.titulo || 'esta foto';
   if (!window.confirm(`Excluir a postagem "${nome}"?`)) return;
   try {
@@ -431,21 +473,25 @@ async function handleDeletePhoto() {
 }
 
 function bindEvents() {
-  if (els.btnOpenSubmenus) els.btnOpenSubmenus.addEventListener('click', openSubmenusModal);
+  if (els.btnOpenSubmenus) els.btnOpenSubmenus.addEventListener('click', () => { if (!isAuthenticated()) return; openSubmenusModal(); });
   if (els.closeSubmenusModal) els.closeSubmenusModal.addEventListener('click', closeSubmenusModal);
   if (els.btnCancelSubmenus) els.btnCancelSubmenus.addEventListener('click', closeSubmenusModal);
-  if (els.submenusModal) els.submenusModal.addEventListener('click', (e) => { if (e.target === els.submenusModal) { /* bloqueado: fechar só pelo X/botão */ } });
+  if (els.submenusModal) els.submenusModal.addEventListener('click', (e) => { if (e.target === els.submenusModal) { /* bloqueado */ } });
 
-  if (els.btnOpenPostarFoto) els.btnOpenPostarFoto.addEventListener('click', () => openPostarFotoModal());
+  if (els.btnOpenPostarFoto) els.btnOpenPostarFoto.addEventListener('click', () => { if (!isAuthenticated()) return; openPostarFotoModal(); });
   if (els.closePostarFotoModal) els.closePostarFotoModal.addEventListener('click', closePostarFotoModal);
   if (els.btnCancelPostarFoto) els.btnCancelPostarFoto.addEventListener('click', closePostarFotoModal);
-  if (els.postarFotoModal) els.postarFotoModal.addEventListener('click', (e) => { if (e.target === els.postarFotoModal) { /* bloqueado: fechar só pelo X/botão */ } });
+  if (els.postarFotoModal) els.postarFotoModal.addEventListener('click', (e) => { if (e.target === els.postarFotoModal) { /* bloqueado */ } });
 
   if (els.closeLightbox) els.closeLightbox.addEventListener('click', closeLightbox);
-  if (els.lightboxModal) els.lightboxModal.addEventListener('click', (e) => { if (e.target === els.lightboxModal) { /* bloqueado: fechar só pelo X/botão */ } });
+  if (els.lightboxModal) els.lightboxModal.addEventListener('click', (e) => { if (e.target === els.lightboxModal) { /* bloqueado */ } });
+
+  if (els.closePasswordModal) els.closePasswordModal.addEventListener('click', closePasswordModal);
+  if (els.btnCancelPassword) els.btnCancelPassword.addEventListener('click', closePasswordModal);
+  if (els.passwordModal) els.passwordModal.addEventListener('click', (e) => { if (e.target === els.passwordModal) { /* bloqueado */ } });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closeLightbox(); closeSubmenusModal(); closePostarFotoModal(); }
+    if (e.key === 'Escape') { closeLightbox(); closeSubmenusModal(); closePostarFotoModal(); closePasswordModal(); }
   });
 
   if (els.submenuList) {
@@ -496,36 +542,124 @@ function bindEvents() {
   }
 
   if (els.photoForm) els.photoForm.addEventListener('submit', handlePublishPhoto);
-  if (els.btnDeletePhoto) els.btnDeletePhoto.addEventListener('click', handleDeletePhoto);
+  if (els.btnDeletePhoto) els.btnDeletePhoto.addEventListener('click', () => { if (!isAuthenticated()) return; handleDeletePhoto(); });
   if (els.btnEditPhoto) els.btnEditPhoto.addEventListener('click', () => {
-    if (!state.currentPhoto) return;
+    if (!isAuthenticated() || !state.currentPhoto) return;
     const photo = state.currentPhoto;
     closeLightbox();
     openPostarFotoModal(photo);
   });
 
-  if (els.photoFeed) {
-    els.photoFeed.addEventListener('click', (e) => {
-      const card = e.target.closest('[data-photo-id]');
-      if (!card) return;
-      const id = Number(card.getAttribute('data-photo-id'));
-      const photo = state.photos.find((p) => Number(p.id) === id);
-      if (photo) openLightbox(photo);
+  if (els.changePasswordForm) els.changePasswordForm.addEventListener('submit', handleChangePassword);
+}
+
+function isAuthenticated() {
+  return !!(state.auth && state.auth.authenticated);
+}
+
+function renderNav() {
+  if (!els.siteNav) return;
+  if (!isAuthenticated()) {
+    els.siteNav.innerHTML = '<a class="site-nav-link nav-guest-only" id="btnLoginNav" href="/login.html">Login</a>';
+    return;
+  }
+  els.siteNav.innerHTML = ''
+    + '<a class="site-nav-link is-active" href="/" aria-current="page">Vitrine de Fotos</a>'
+    + '<a class="site-nav-link" href="/receitas.html">Receitas</a>'
+    + '<button class="site-nav-link nav-logout-btn" id="btnOpenPassword" type="button">Trocar senha</button>'
+    + '<button class="site-nav-link nav-logout-btn" id="btnLogout" type="button">Sair</button>';
+
+  const btnOpenPassword = document.getElementById('btnOpenPassword');
+  const btnLogout = document.getElementById('btnLogout');
+  if (btnOpenPassword) btnOpenPassword.addEventListener('click', openPasswordModal);
+  if (btnLogout) btnLogout.addEventListener('click', handleLogout);
+}
+
+function removeAdminElsForGuest() {
+  if (isAuthenticated()) return;
+  const toRemove = [els.btnOpenSubmenus, els.btnOpenPostarFoto, els.btnEditPhoto, els.btnDeletePhoto];
+  toRemove.forEach((el) => { if (el && el.parentNode) el.parentNode.removeChild(el); });
+  if (els.heroActions && !els.heroActions.querySelector('button,a')) {
+    els.heroActions.remove();
+  }
+  // remove admin modals from DOM for visitors (only vitrine feed/sidebar/lightbox remain)
+  const adminModals = [els.submenusModal, els.postarFotoModal, els.passwordModal];
+  adminModals.forEach((m) => { if (m && m.parentNode) m.parentNode.removeChild(m); });
+}
+
+function applyAuthUI() {
+  const auth = isAuthenticated();
+  document.body.classList.toggle('is-public-guest', !auth);
+  document.body.classList.toggle('is-authenticated', auth);
+  renderNav();
+  if (!auth) removeAdminElsForGuest();
+}
+
+async function loadAuthState() {
+  try {
+    const data = await api('/api/auth/me', { cache: 'no-store' });
+    state.auth = {
+      authenticated: !!(data && data.authenticated),
+      user: data && data.user ? data.user : null,
+    };
+  } catch (_) {
+    state.auth = { authenticated: false, user: null };
+  }
+  applyAuthUI();
+}
+
+async function handleLogout() {
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } catch (_) { /* ignora */ }
+  window.location.href = '/';
+}
+
+async function handleChangePassword(e) {
+  e.preventDefault();
+  if (!isAuthenticated()) return;
+  setPasswordFeedback('', '');
+  const currentPassword = String((els.currentPassword && els.currentPassword.value) || '');
+  const newPassword = String((els.newPassword && els.newPassword.value) || '');
+  const confirmNewPassword = String((els.confirmNewPassword && els.confirmNewPassword.value) || '');
+
+  if (!currentPassword || !newPassword || !confirmNewPassword) {
+    setPasswordFeedback('Preencha todos os campos.', 'error');
+    return;
+  }
+  if (newPassword.length < 6) {
+    setPasswordFeedback('A nova senha deve ter pelo menos 6 caracteres.', 'error');
+    return;
+  }
+  if (newPassword !== confirmNewPassword) {
+    setPasswordFeedback('A confirmação da nova senha não confere.', 'error');
+    return;
+  }
+  if (currentPassword === newPassword) {
+    setPasswordFeedback('A nova senha deve ser diferente da senha atual.', 'error');
+    return;
+  }
+
+  if (els.btnSavePassword) { els.btnSavePassword.disabled = true; els.btnSavePassword.textContent = 'Salvando...'; }
+  try {
+    const data = await api('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword, confirmNewPassword })
     });
-    els.photoFeed.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      const card = e.target.closest('[data-photo-id]');
-      if (!card) return;
-      e.preventDefault();
-      const id = Number(card.getAttribute('data-photo-id'));
-      const photo = state.photos.find((p) => Number(p.id) === id);
-      if (photo) openLightbox(photo);
-    });
+    setPasswordFeedback((data && data.message) || 'Senha alterada com sucesso.', 'success');
+    if (els.changePasswordForm) els.changePasswordForm.reset();
+    showToast('Senha alterada com sucesso.', 'success');
+  } catch (err) {
+    setPasswordFeedback(err.message || 'Não foi possível alterar a senha.', 'error');
+  } finally {
+    if (els.btnSavePassword) { els.btnSavePassword.disabled = false; els.btnSavePassword.textContent = 'Salvar nova senha'; }
   }
 }
 
 async function init() {
   bindEvents();
+  await loadAuthState();
   try {
     await refreshAll();
   } catch (err) {
@@ -534,5 +668,3 @@ async function init() {
 }
 
 init();
-
-

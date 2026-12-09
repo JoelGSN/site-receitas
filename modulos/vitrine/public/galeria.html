@@ -8,15 +8,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/site-nav.css">
-  <link rel="stylesheet" href="/vitrine/galeria.css?v=15">
+  <link rel="stylesheet" href="/vitrine/galeria.css?v=16">
 </head>
 <body class="page-galeria">
   <header class="site-topbar">
     <div class="site-topbar-inner">
-      <nav class="site-nav" aria-label="Navegação principal">
-        <a class="site-nav-link" href="/index.html">Início</a>
-        <a class="site-nav-link" href="/receitas.html">Receitas</a>
-        <a class="site-nav-link is-active" href="/galeria.html" aria-current="page">Vitrine de Fotos</a>
+      <nav class="site-nav" id="siteNav" aria-label="Navegação principal">
+        <a class="site-nav-link is-active" href="/" aria-current="page">Vitrine de Fotos</a>
+        <a class="site-nav-link nav-guest-only" id="btnLoginNav" href="/login.html">Login</a>
       </nav>
     </div>
   </header>
@@ -28,7 +27,7 @@
         <h1>Vitrine de <span>Fotos</span></h1>
         <p class="g-hero-sub">Mostre seus trabalhos por categoria, em um feed limpo estilo Instagram.</p>
       </div>
-      <div class="g-hero-actions">
+      <div class="g-hero-actions" id="heroActions">
         <button class="g-btn g-btn-secondary" id="btnOpenSubmenus" type="button">Configurar Submenus</button>
         <button class="g-btn g-btn-primary" id="btnOpenPostarFoto" type="button">+ Postar Foto</button>
       </div>
@@ -167,6 +166,7 @@
 
   <div class="g-toast" id="toast"></div>
 
-  <script src="/vitrine/galeria.js?v=15"></script>
+  <script src="/auth/auth-bar.js?v=1"></script>
+  <script src="/vitrine/galeria.js?v=17"></script>
 </body>
 </html>

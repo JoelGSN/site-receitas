@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entrar - Minha Cozinha</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/auth/login.css?v=2">
+</head>
+<body class="login-page">
+  <div class="login-bg"></div>
+  <main class="login-shell">
+    <a class="back-link" href="/">← Voltar para a Vitrine</a>
+
+    <section class="login-card" aria-labelledby="loginTitle">
+      <p class="eyebrow">Área Administrativa</p>
+      <h1 id="loginTitle">Entrar na <span>Minha Cozinha</span></h1>
+      <p class="login-sub" id="loginSub">Acesse para gerenciar receitas e publicar fotos na vitrine.</p>
+
+      <form id="loginForm" class="login-form" novalidate>
+        <div class="field">
+          <label class="label" for="username">Usuário</label>
+          <input class="input" id="username" name="username" type="text" autocomplete="username" placeholder="Digite seu usuário" required>
+        </div>
+        <div class="field">
+          <label class="label" for="password">Senha</label>
+          <input class="input" id="password" name="password" type="password" autocomplete="current-password" placeholder="Digite sua senha" required>
+        </div>
+        <p id="loginFeedback" class="feedback" role="status" aria-live="polite"></p>
+        <button class="btn-primary" id="btnLogin" type="submit">Entrar</button>
+      </form>
+
+      <form id="setupForm" class="login-form hidden" novalidate>
+        <p class="setup-note">Este é o primeiro acesso. Defina o usuário e a senha do administrador. Depois disso, apenas quem souber essa senha poderá entrar.</p>
+        <div class="field">
+          <label class="label" for="setupNome">Seu nome</label>
+          <input class="input" id="setupNome" name="setupNome" type="text" autocomplete="name" placeholder="Como você quer ser chamado" required>
+        </div>
+        <div class="field">
+          <label class="label" for="setupUsername">Usuário desejado</label>
+          <input class="input" id="setupUsername" name="setupUsername" type="text" autocomplete="username" placeholder="Ex.: joel" required>
+        </div>
+        <div class="field">
+          <label class="label" for="setupPassword">Nova senha</label>
+          <input class="input" id="setupPassword" name="setupPassword" type="password" autocomplete="new-password" placeholder="Mínimo de 6 caracteres" required>
+        </div>
+        <div class="field">
+          <label class="label" for="setupConfirm">Confirmar nova senha</label>
+          <input class="input" id="setupConfirm" name="setupConfirm" type="password" autocomplete="new-password" placeholder="Digite a senha novamente" required>
+        </div>
+        <p id="setupFeedback" class="feedback" role="status" aria-live="polite"></p>
+        <button class="btn-primary" id="btnSetup" type="submit">Criar acesso e entrar</button>
+      </form>
+
+      <p class="login-note">Visitantes podem ver a vitrine sem login. O cadastro e a edição ficam protegidos.</p>
+    </section>
+  </main>
+
+  <script src="/auth/login.js?v=2"></script>
+</body>
+</html>

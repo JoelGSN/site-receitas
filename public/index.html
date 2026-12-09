@@ -118,8 +118,16 @@
       border: 1px solid transparent;
       transition: background-color 180ms ease, transform 180ms ease;
       min-height: 46px;
+      cursor: pointer;
+      font-family: inherit;
     }
     .btn:hover { background: var(--accent-dark); transform: translateY(-1px); }
+    .btn-secondary {
+      background: #fffaf7;
+      color: var(--ink);
+      border: 1px solid #dccfc2;
+    }
+    .btn-secondary:hover { background: #fff; }
     .note {
       margin-top: 28px;
       padding: 16px 18px;
@@ -135,6 +143,9 @@
       font-size: 0.86rem;
       text-align: center;
     }
+    .nav-logout-btn { background: none; border: 0; cursor: pointer; font: inherit; }
+    .hidden { display: none !important; }
+
     @media (max-width: 680px) {
       .hero { padding-top: 40px; }
       .card { padding: 22px 20px; }
@@ -144,10 +155,10 @@
 <body>
   <header class="site-topbar">
     <div class="site-topbar-inner">
-      <nav class="site-nav" aria-label="Navegação principal">
+      <nav class="site-nav" id="siteNav" aria-label="Navegação principal">
         <a class="site-nav-link is-active" href="/index.html" aria-current="page">Início</a>
         <a class="site-nav-link" href="/receitas.html">Receitas</a>
-        <a class="site-nav-link" href="/galeria.html">Vitrine de Fotos</a>
+        <a class="site-nav-link" href="/">Vitrine de Fotos</a>
       </nav>
     </div>
   </header>
@@ -176,7 +187,7 @@
           <h2>Vitrine de Fotos</h2>
           <p>Reúna fotos das suas produções em uma galeria visual, com organização por submenus para apresentar seus trabalhos.</p>
           <div class="spacer"></div>
-          <a class="btn" href="/galeria.html">Abrir Vitrine</a>
+          <a class="btn" href="/">Abrir Vitrine</a>
         </article>
       </div>
 
@@ -187,5 +198,6 @@
   <footer class="footer">
     <p>Portal do site - Receitas e Vitrine</p>
   </footer>
+  <script src="/auth/auth-bar.js?v=1"></script>
 </body>
 </html>

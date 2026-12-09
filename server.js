@@ -1,4 +1,4 @@
-﻿const express = require('express');
+const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const sqlite3 = require('sqlite3').verbose();
@@ -6,6 +6,8 @@ const multer = require('multer');
 
 const createReceitasRouter = require('./modulos/receitas/receitas.routes');
 const createVitrineRouter = require('./modulos/vitrine/vitrine.routes');
+const createAuthRouter = require('./modulos/auth/auth.routes');
+const { attachUser, requireAuth, ensureDefaultAdmin } = require('./modulos/auth/auth.routes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -21,17 +23,75 @@ const upload = multer({ dest: UPLOADS_DIR });
 
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+app.use(attachUser);
 
 // Arquivos compartilhados (site-nav.css, index portal, uploads servidos, etc.)
-app.use(express.static(path.join(ROOT_DIR, 'public')));
+// index:false evita que express.static sirva public/index.html automaticamente em GET /
+app.use(express.static(path.join(ROOT_DIR, 'public'), { index: false }));
 // Compatibilidade: uploads legados salvos fora de public/uploads
-app.use('/uploads', express.static(path.join(ROOT_DIR, 'uploads')));
+app.use('/uploads', express.static(path.join(ROOT_DIR, 'uploads'), { index: false }));
 // Modulos (cada um com seu public isolado)
-app.use('/receitas', express.static(path.join(ROOT_DIR, 'modulos', 'receitas', 'public')));
-app.use('/vitrine', express.static(path.join(ROOT_DIR, 'modulos', 'vitrine', 'public')));
-// Compatibilidade de rotas diretas para arquivos dos modulos
-app.use(express.static(path.join(ROOT_DIR, 'modulos', 'receitas', 'public')));
-app.use(express.static(path.join(ROOT_DIR, 'modulos', 'vitrine', 'public')));
+app.use('/auth', express.static(path.join(ROOT_DIR, 'modulos', 'auth', 'public'), { index: false }));
+app.use(express.static(path.join(ROOT_DIR, 'modulos', 'auth', 'public'), { index: false }));
+app.get(['/login', '/login.html'], (req, res) => {
+  if (req.user) {
+    const next = String(req.query.next || '').trim();
+    const safeNext = (next && next.startsWith('/') && !next.startsWith('//')) ? next : '/';
+    return res.redirect(safeNext);
+  }
+  return res.sendFile(path.join(ROOT_DIR, 'modulos', 'auth', 'public', 'login.html'));
+});
+
+const receitasPublicStatic = express.static(path.join(ROOT_DIR, 'modulos', 'receitas', 'public'), { index: false });
+const vitrinePublicStatic = express.static(path.join(ROOT_DIR, 'modulos', 'vitrine', 'public'), { index: false });
+
+function protectReceitasHtml(req, res, next) {
+  if (!req.user) return res.redirect('/');
+  return next();
+}
+
+// Raiz e vitrine publica: servem a vitrine diretamente (URL limpa em /)
+app.get('/', (_req, res) => {
+  return res.sendFile(path.join(ROOT_DIR, 'modulos', 'vitrine', 'public', 'galeria.html'));
+});
+app.get('/galeria.html', (_req, res) => {
+  return res.redirect(301, '/');
+});
+
+// Portal inicial: somente usuario autenticado. Visitante e redirecionado para a vitrine.
+app.get('/index.html', (req, res) => {
+  if (!req.user) return res.redirect('/');
+  return res.sendFile(path.join(ROOT_DIR, 'public', 'index.html'));
+});
+
+app.get('/receitas.html', (req, res) => {
+  if (!req.user) return res.redirect('/');
+  return res.sendFile(path.join(ROOT_DIR, 'modulos', 'receitas', 'public', 'receitas.html'));
+});
+
+app.use('/receitas', protectReceitasHtml, receitasPublicStatic);
+app.use('/vitrine', vitrinePublicStatic);
+
+// Compatibilidade de rotas diretas para arquivos dos modulos (nao expoe receitas.html sem login)
+app.use((req, res, next) => {
+  const p = String(req.path || '');
+  if (p === '/receitas.html') {
+    if (!req.user) return res.redirect('/');
+    return res.sendFile(path.join(ROOT_DIR, 'modulos', 'receitas', 'public', 'receitas.html'));
+  }
+  if (p === '/galeria.html') {
+    return res.redirect(301, '/');
+  }
+  return next();
+});
+app.use((req, res, next) => {
+  const p = String(req.path || '');
+  if (p === '/receitas.html' || p.endsWith('/receitas.html')) {
+    if (!req.user) return res.redirect('/');
+  }
+  return receitasPublicStatic(req, res, next);
+});
+app.use(vitrinePublicStatic);
 
 const db = new sqlite3.Database(DB_PATH, (err) => {
   if (err) {
@@ -80,26 +140,28 @@ db.serialize(() => {
       criado_em TEXT
     )
   `);
+  db.run(`
+    CREATE TABLE IF NOT EXISTS usuarios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      nome TEXT,
+      criado_em DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `, (err) => {
+    if (err) {
+      console.error('Erro ao criar tabela usuarios:', err.message);
+      return;
+    }
+    ensureDefaultAdmin(db).catch((e) => {
+      console.error('Erro ao preparar autenticação:', e && e.message ? e.message : e);
+    });
+  });
 });
 
-app.use('/api/galeria', createVitrineRouter(db, { rootDir: ROOT_DIR }));
-app.use('/api', createReceitasRouter(db, { upload }));
-
-app.get('/', (req, res) => {
-  res.sendFile(path.join(ROOT_DIR, 'public', 'index.html'));
-});
-
-app.get('/index.html', (req, res) => {
-  res.sendFile(path.join(ROOT_DIR, 'public', 'index.html'));
-});
-
-app.get('/receitas.html', (req, res) => {
-  res.sendFile(path.join(ROOT_DIR, 'modulos', 'receitas', 'public', 'receitas.html'));
-});
-
-app.get('/galeria.html', (req, res) => {
-  res.sendFile(path.join(ROOT_DIR, 'modulos', 'vitrine', 'public', 'galeria.html'));
-});
+app.use('/api/auth', createAuthRouter(db));
+app.use('/api/galeria', createVitrineRouter(db, { rootDir: ROOT_DIR, requireAuth }));
+app.use('/api', requireAuth, createReceitasRouter(db, { upload }));
 
 app.listen(PORT, () => {
   console.log(`Servidor rodando em http://localhost:${PORT}`);

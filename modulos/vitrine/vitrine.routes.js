@@ -3,8 +3,9 @@ const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
 
-module.exports = function createVitrineRouter(db, { rootDir }) {
+module.exports = function createVitrineRouter(db, { rootDir, requireAuth }) {
   const router = express.Router();
+  const authWrite = typeof requireAuth === 'function' ? requireAuth : (_req, _res, next) => next();
 
   const GALERIA_UPLOADS_DIR = path.join(rootDir, 'public', 'uploads', 'galeria');
   fs.mkdirSync(GALERIA_UPLOADS_DIR, { recursive: true });
@@ -26,7 +27,7 @@ module.exports = function createVitrineRouter(db, { rootDir }) {
     });
   });
 
-  router.post('/submenus', (req, res) => {
+  router.post('/submenus', authWrite, (req, res) => {
     const nome = String((req.body && req.body.nome) || '').trim();
     if (!nome) return res.status(400).json({ error: 'Nome do submenu e obrigatorio.' });
     const criadoEm = new Date().toISOString();
@@ -39,7 +40,7 @@ module.exports = function createVitrineRouter(db, { rootDir }) {
     });
   });
 
-  router.delete('/submenus/:id', (req, res) => {
+  router.delete('/submenus/:id', authWrite, (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID invalido.' });
     db.run('DELETE FROM galeria_submenus WHERE id = ?', [id], function (err) {
@@ -63,7 +64,7 @@ module.exports = function createVitrineRouter(db, { rootDir }) {
     });
   });
 
-  router.post('/fotos', uploadGaleria.single('imagem'), (req, res) => {
+  router.post('/fotos', authWrite, uploadGaleria.single('imagem'), (req, res) => {
     const titulo = String((req.body && req.body.titulo) || '').trim();
     const descricao = String((req.body && req.body.descricao) || '').trim();
     const submenuIdRaw = String((req.body && req.body.submenu_id) || '').trim();
@@ -99,7 +100,7 @@ module.exports = function createVitrineRouter(db, { rootDir }) {
     }
   });
 
-  router.put('/fotos/:id', uploadGaleria.single('imagem'), (req, res) => {
+  router.put('/fotos/:id', authWrite, uploadGaleria.single('imagem'), (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
       if (req.file && req.file.path) { try { fs.unlinkSync(req.file.path); } catch (_) {} }
@@ -168,7 +169,7 @@ module.exports = function createVitrineRouter(db, { rootDir }) {
     });
   });
 
-  router.delete('/fotos/:id', (req, res) => {
+  router.delete('/fotos/:id', authWrite, (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID invalido.' });
     db.get('SELECT id, imagem_url FROM galeria_fotos WHERE id = ?', [id], (err, row) => {

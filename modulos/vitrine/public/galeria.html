@@ -94,12 +94,14 @@
   <!-- Modal: Configurar Submenus -->
   <div class="g-modal-overlay" id="submenusModal">
     <div class="g-modal g-modal-card" role="dialog" aria-modal="true" aria-labelledby="submenusModalTitle">
-      <button class="g-modal-close" id="closeSubmenusModal" aria-label="Fechar" type="button">&times;</button>
       <div class="g-modal-header">
-        <p class="g-eyebrow">CONFIGURAÇÃO</p>
-        <h2 class="g-modal-title" id="submenusModalTitle">Submenus</h2>
+        <div class="g-modal-header-main">
+          <p class="g-eyebrow">CONFIGURAÇÃO</p>
+          <h2 class="g-modal-title" id="submenusModalTitle">Submenus</h2>
+        </div>
+        <button class="g-modal-close" id="closeSubmenusModal" aria-label="Fechar" type="button">&times;</button>
       </div>
-      <div class="g-modal-body">
+      <div class="g-modal-body g-modal-body-scroll">
         <section class="g-section">
           <h3 class="g-section-title">Criar submenu</h3>
           <p class="g-hint">Ex.: Festa Infantil, Super-Heróis, Casamentos...</p>
@@ -120,13 +122,15 @@
   <!-- Modal: Postar Foto -->
   <div class="g-modal-overlay" id="postarFotoModal">
     <div class="g-modal g-modal-card" role="dialog" aria-modal="true" aria-labelledby="postarFotoModalTitle">
-      <button class="g-modal-close" id="closePostarFotoModal" aria-label="Fechar" type="button">&times;</button>
       <div class="g-modal-header">
-        <p class="g-eyebrow" id="postarFotoEyebrow">NOVA PUBLICAÇÃO</p>
-        <h2 class="g-modal-title" id="postarFotoModalTitle">Postar Foto</h2>
+        <div class="g-modal-header-main">
+          <p class="g-eyebrow" id="postarFotoEyebrow">NOVA PUBLICAÇÃO</p>
+          <h2 class="g-modal-title" id="postarFotoModalTitle">Postar Foto</h2>
+        </div>
+        <button class="g-modal-close" id="closePostarFotoModal" aria-label="Fechar" type="button">&times;</button>
       </div>
-      <div class="g-modal-body">
-        <form id="photoForm" class="g-form" novalidate>
+      <form id="photoForm" class="g-form g-modal-form-layout" novalidate>
+        <div class="g-modal-body g-modal-body-scroll">
           <div class="g-field">
             <label class="g-label" for="photoFile">Imagem</label>
             <input type="file" id="photoFile" class="g-input g-input-file" accept="image/*">
@@ -136,7 +140,7 @@
           </div>
 
           <div class="g-field">
-            <label class="g-label" for="photoTítulo da foto</label>
+            <label class="g-label" for="photoTitle">Título da foto</label>
             <input type="text" id="photoTitle" class="g-input" placeholder="Ex.: Bolo do Homem-Aranha" maxlength="120">
           </div>
 
@@ -144,23 +148,23 @@
             <label class="g-label" for="photoSubmenuSearch">Submenu</label>
             <input type="text" id="photoSubmenuSearch" class="g-input" placeholder="Buscar submenu..." autocomplete="off">
             <select id="photoSubmenu" class="g-input g-select" size="5"></select>
-            <p class="g-hint">Selecione um submenu na lista (ou deixe em "Geral").</p>
+            <p class="g-hint">Selecione um submenu na lista (ou deixe em &quot;Geral&quot;).</p>
           </div>
 
           <div class="g-field">
             <label class="g-label" for="photoDesc">Descrição da foto</label>
             <textarea id="photoDesc" class="g-input g-textarea" rows="5" placeholder="Conte os detalhes desta foto..."></textarea>
           </div>
-
-          <div class="g-modal-footer g-form-actions">
-            <button type="button" class="g-btn g-btn-ghost" id="btnCancelPostarFoto">Cancelar</button>
-            <button type="submit" class="g-btn g-btn-primary" id="btnPublish">Publicar Foto</button>
-          </div>
           <p class="g-form-feedback" id="formFeedback"></p>
-        </form>
-      </div>
+        </div>
+        <div class="g-modal-footer g-form-actions">
+          <button type="button" class="g-btn g-btn-ghost" id="btnCancelPostarFoto">Cancelar</button>
+          <button type="submit" class="g-btn g-btn-primary" id="btnPublish">Publicar Foto</button>
+        </div>
+      </form>
     </div>
   </div>
+
   <div class="g-toast" id="toast"></div>
 
   <script src="/vitrine/galeria.js?v=15"></script>

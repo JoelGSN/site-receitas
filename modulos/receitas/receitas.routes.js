@@ -227,10 +227,17 @@ module.exports = function createReceitasRouter(db, { upload }) {
   }
 
   function parseBlocksFromStored(ingredientesExibicao, modoPreparo) {
-    const ingRaw = String(ingredientesExibicao || '').trim();
-    if (ingRaw.startsWith('[')) {
+    let ingRaw = '';
+    let parsedIng = null;
+    if (Array.isArray(ingredientesExibicao)) {
+      parsedIng = ingredientesExibicao;
+      ingRaw = '[array]';
+    } else {
+      ingRaw = String(ingredientesExibicao || '').trim();
+    }
+    if (parsedIng || ingRaw.startsWith('[')) {
       try {
-        const parsed = JSON.parse(ingRaw);
+        const parsed = parsedIng || JSON.parse(ingRaw);
         if (Array.isArray(parsed) && parsed.length && parsed[0] && typeof parsed[0] === 'object') {
           const b = parsed[0];
           const hasBlocks = Array.isArray(b.ingredientes) || Array.isArray(b.Ingredientes) || Array.isArray(b.passos) || Array.isArray(b.Passos);
@@ -269,10 +276,11 @@ module.exports = function createReceitasRouter(db, { upload }) {
     }
 
     let stepRows = [];
-    const prepRaw = String(modoPreparo || '').trim();
-    if (prepRaw.startsWith('[')) {
+    const prepIsArray = Array.isArray(modoPreparo);
+    const prepRaw = prepIsArray ? '' : String(modoPreparo || '').trim();
+    if (prepIsArray || prepRaw.startsWith('[')) {
       try {
-        const parsed = JSON.parse(prepRaw);
+        const parsed = prepIsArray ? modoPreparo : JSON.parse(prepRaw);
         if (Array.isArray(parsed)) {
           if (parsed.length && parsed[0] && Array.isArray(parsed[0].passos)) {
             return normalizeBlocks(parsed);
@@ -431,35 +439,68 @@ module.exports = function createReceitasRouter(db, { upload }) {
   router.put('/receitas/:id', multerImageMiddleware, (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID invalido.' });
+
+    const body = getBody(req);
     const raw = parseRecipeBody(req);
-    const recipe = normalizeRecipe(raw);
-    const titulo = String(recipe.titulo || raw.titulo || '').trim();
-    const categoria = String(recipe.categoria || raw.categoria || '').trim();
-    recipe.titulo = titulo;
-    recipe.categoria = categoria;
-    if (!titulo || !categoria) {
-      console.warn('[receitas][PUT] Campos obrigatórios ausentes', {
-        contentType: req.headers['content-type'] || '',
-        bodyKeys: Object.keys(req.body || {}),
-        hasFile: Boolean(req.file),
-        id,
-        tituloRecebido: raw.titulo ?? req.body?.titulo,
-        categoriaRecebida: raw.categoria ?? req.body?.categoria,
-      });
-      return res.status(400).json({ error: 'Título e categoria são obrigatórios.' });
-    }
-    db.get('SELECT id, imagem_url FROM receitas WHERE id = ?', [id], (err, existing) => {
+
+    db.get('SELECT * FROM receitas WHERE id = ?', [id], (err, existing) => {
       if (err) return res.status(500).json({ error: 'Erro ao buscar receita.' });
       if (!existing) return res.status(404).json({ error: 'Receita nao encontrada.' });
+
+      const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj || {}, key);
+      const rawHas = (key) => hasOwn(raw, key) || hasOwn(body, key);
+
+      const merged = {
+        ...existing,
+        titulo: rawHas('titulo') ? raw.titulo : existing.titulo,
+        categoria: rawHas('categoria') ? raw.categoria : existing.categoria,
+        rendimento: rawHas('rendimento') ? raw.rendimento : existing.rendimento,
+        ingredientes_busca: rawHas('ingredientes_busca') ? raw.ingredientes_busca : existing.ingredientes_busca,
+        ingredientes_exibicao: rawHas('ingredientes_exibicao') ? raw.ingredientes_exibicao : existing.ingredientes_exibicao,
+        modo_preparo: rawHas('modo_preparo') ? raw.modo_preparo : existing.modo_preparo,
+        imagem_url: rawHas('imagem_url') ? raw.imagem_url : existing.imagem_url,
+      };
+
+      // Preserva campos alternativos caso o front use nomes diferentes
+      if (!rawHas('titulo') && hasOwn(raw, 'nome')) merged.titulo = raw.nome;
+      if (!rawHas('modo_preparo') && (hasOwn(raw, 'preparo') || hasOwn(raw, 'descricao') || hasOwn(raw, 'conteudo'))) {
+        merged.modo_preparo = raw.modo_preparo ?? raw.preparo ?? raw.descricao ?? raw.conteudo;
+      }
+      if (!rawHas('ingredientes_exibicao') && (hasOwn(raw, 'ingredientes') || hasOwn(raw, 'blocos') || hasOwn(raw, 'etapas'))) {
+        merged.ingredientes_exibicao = raw.ingredientes_exibicao ?? raw.ingredientes ?? raw.blocos ?? raw.etapas;
+      }
+      if (!rawHas('categoria') && (hasOwn(raw, 'categoria_id') || hasOwn(raw, 'categoriaId'))) {
+        merged.categoria = raw.categoria ?? raw.categoria_id ?? raw.categoriaId;
+      }
+
+      const recipe = normalizeRecipe(merged);
+      const titulo = String((rawHas('titulo') || hasOwn(raw, 'nome') ? (recipe.titulo || raw.titulo || raw.nome || '') : (existing.titulo || ''))).trim();
+      const categoria = String((rawHas('categoria') || hasOwn(raw, 'categoria_id') || hasOwn(raw, 'categoriaId') ? (recipe.categoria || raw.categoria || raw.categoria_id || raw.categoriaId || '') : (existing.categoria || ''))).trim();
+      recipe.titulo = titulo;
+      recipe.categoria = categoria;
+
+      if (!titulo || !categoria) {
+        console.warn('[receitas][PUT] Campos obrigatorios ausentes', {
+          contentType: req.headers['content-type'] || '',
+          bodyKeys: Object.keys(req.body || {}),
+          hasFile: Boolean(req.file),
+          id,
+          tituloRecebido: raw.titulo ?? req.body?.titulo,
+          categoriaRecebida: raw.categoria ?? req.body?.categoria,
+        });
+        return res.status(400).json({ error: 'Titulo e categoria sao obrigatorios.' });
+      }
+
       recipe.imagem_url = resolveImagemUrl(req, existing.imagem_url);
+
       db.get('SELECT id FROM receitas WHERE LOWER(TRIM(titulo)) = LOWER(TRIM(?)) AND id <> ? LIMIT 1', [titulo, id], (dupErr, dup) => {
         if (dupErr) return res.status(500).json({ error: 'Erro ao validar receita.' });
         if (dup) return res.status(409).json({ error: 'Ja existe outra receita com esse titulo.' });
-        const sql = `UPDATE receitas SET titulo = ?, categoria = ?, rendimento = ?, ingredientes_busca = ?, ingredientes_exibicao = ?, modo_preparo = ?, imagem_url = ? WHERE id = ?`;
+        const sql = 'UPDATE receitas SET titulo = ?, categoria = ?, rendimento = ?, ingredientes_busca = ?, ingredientes_exibicao = ?, modo_preparo = ?, imagem_url = ? WHERE id = ?';
         const values = [titulo, categoria, recipe.rendimento, recipe.ingredientes_busca, recipe.ingredientes_exibicao, recipe.modo_preparo, recipe.imagem_url, id];
         db.run(sql, values, function (updateErr) {
           if (updateErr) return res.status(500).json({ error: 'Erro ao atualizar receita.' });
-          res.json({ id, ...recipe, titulo, categoria });
+          res.json({ id, ...existing, ...recipe, titulo, categoria, imagem_url: recipe.imagem_url });
         });
       });
     });

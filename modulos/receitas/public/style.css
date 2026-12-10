@@ -292,6 +292,7 @@ body.page-receitas {
   border-radius: 10px;
   transition: border-color var(--transition), box-shadow var(--transition);
   min-height: 48px;
+  /* background: var(--accent); */
 }
 
 .input::placeholder {

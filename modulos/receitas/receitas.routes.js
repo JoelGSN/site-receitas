@@ -365,7 +365,7 @@ module.exports = function createReceitasRouter(db, { upload, rootDir = path.reso
       sql += ` AND LOWER(TRIM(categoria)) IN (${placeholders})`;
       params.push(...categorias);
     }
-    sql += ' ORDER BY COALESCE(data_inclusao, "") ASC, id ASC';
+    sql += " ORDER BY COALESCE(data_inclusao, '') ASC, id ASC";
 
     db.all(sql, params, (err, rows) => {
       if (err) return res.status(500).json({ error: 'Erro ao buscar receitas.' });

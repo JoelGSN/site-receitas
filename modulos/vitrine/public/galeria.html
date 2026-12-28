@@ -35,6 +35,7 @@
         <p class="g-hero-sub">Mostre seus trabalhos por categoria, em um feed limpo estilo Instagram.</p>
       </div>
       <div class="g-hero-actions" id="heroActions">
+        <button class="g-btn g-btn-secondary" id="btnOpenPedidosRecebidos" type="button">Pedidos Recebidos (<span id="pedidosRecebidosCount">0</span>)</button>
         <button class="g-btn g-btn-secondary" id="btnOpenSubmenus" type="button">Configurar Categorias</button>
         <button class="g-btn g-btn-primary" id="btnOpenPostarFoto" type="button">+ Postar Foto</button>
       </div>
@@ -206,16 +207,16 @@
         </div>
         <div class="g-cart-form" id="cartFormWrap">
           <div class="g-field">
-            <label class="g-label" for="cartCustomerName">Seu nome (opcional)</label>
-            <input type="text" id="cartCustomerName" class="g-input" maxlength="80" placeholder="Como podemos te chamar?">
+            <label class="g-label" for="cartCustomerName">Seu nome *</label>
+            <input type="text" id="cartCustomerName" class="g-input" maxlength="80" required placeholder="Como podemos te chamar?">
           </div>
           <div class="g-field">
-            <label class="g-label" for="cartCustomerPhone">Seu WhatsApp / Telefone (opcional)</label>
-            <input type="text" id="cartCustomerPhone" class="g-input" maxlength="40" placeholder="Ex: (11) 99999-9999">
+            <label class="g-label" for="cartCustomerPhone">Telefone para contato (WhatsApp) *</label>
+            <input type="tel" id="cartCustomerPhone" class="g-input" maxlength="40" required placeholder="Ex: (11) 99999-9999">
           </div>
           <div class="g-field">
-            <label class="g-label" for="cartNote">Observa&ccedil;&atilde;o (opcional)</label>
-            <textarea id="cartNote" class="g-input g-textarea g-textarea-sm" rows="2" maxlength="300" placeholder="Ex.: gostaria de saber disponibilidade e valores"></textarea>
+            <label class="g-label" for="cartNote">Observa&ccedil;&otilde;es *</label>
+            <textarea id="cartNote" class="g-input g-textarea g-textarea-sm" rows="2" maxlength="300" required placeholder="Ex.: data da festa, sabor, quantidade aproximada..."></textarea>
           </div>
           <!-- Honeypot anti-bot (n&atilde;o preencher) -->
           <div class="g-hp-field" aria-hidden="true">
@@ -227,41 +228,74 @@
 
         <div class="g-cart-admin-panel g-is-hidden" id="cartAdminPanel">
           <section class="g-cart-admin-box">
-            <h3 class="g-section-title">Configurar WhatsApp</h3>
-            <p class="g-hint">Informe o n&uacute;mero recebedor (com DDD). Se deixar em branco, os pedidos ficar&atilde;o salvos aqui no site.</p>
-            <div class="g-field">
-              <label class="g-label" for="cfgWhatsappNumero">N&uacute;mero do WhatsApp p&uacute;blico (opcional)</label>
-              <input type="text" id="cfgWhatsappNumero" class="g-input" maxlength="20" placeholder="Deixe vazio para ocultar seu n&uacute;mero">
+            <div class="g-cart-saved-head" style="margin-bottom:0;">
+              <h3 class="g-section-title" style="margin:0;">Pedidos Recebidos</h3>
+              <button type="button" class="g-btn g-btn-secondary g-btn-sm" id="btnVerTabelaPedidos">Abrir Tabela Completa &amp; Exportar CSV</button>
             </div>
+            <p class="g-hint" style="margin:0;">Veja todos os pedidos enviados pelos clientes em formato de tabela e exporte para Excel/CSV.</p>
+          </section>
+
+          <section class="g-cart-admin-box">
+            <h3 class="g-section-title">Notifica&ccedil;&atilde;o no Celular (opcional)</h3>
             <div class="g-field">
-              <label class="g-label" for="cfgNtfyTopic">Notifica&ccedil;&atilde;o privada no celular (ntfy.sh &mdash; gratuito e sem expor seu n&uacute;mero)</label>
+              <label class="g-label" for="cfgNtfyTopic">T&oacute;pico privado ntfy.sh (gratuito, sem expor seu n&uacute;mero)</label>
               <div class="g-inline-form">
                 <input type="text" id="cfgNtfyTopic" class="g-input" maxlength="80" placeholder="Ex: vitrine-pedidos-seunome">
                 <button type="button" class="g-btn g-btn-secondary g-btn-sm" id="btnGerarNtfy">Gerar T&oacute;pico</button>
               </div>
-              <p class="g-hint">Instale o app gratuito <strong>ntfy</strong> no celular e inscreva-se neste t&oacute;pico para receber os pedidos na hora sem mostrar seu WhatsApp.</p>
-            </div>
-            <div class="g-field">
-              <label class="g-label" for="cfgWhatsappMensagem">Mensagem padr&atilde;o</label>
-              <textarea id="cfgWhatsappMensagem" class="g-input g-textarea g-textarea-sm" rows="2" maxlength="300" placeholder="Ol&aacute;! Vim pela vitrine do site e gostaria de falar sobre estes itens:"></textarea>
             </div>
             <div class="g-inline-form">
-              <button type="button" class="g-btn g-btn-primary g-btn-sm" id="btnSaveWhatsappConfig">Salvar Configura&ccedil;&otilde;es</button>
+              <button type="button" class="g-btn g-btn-primary g-btn-sm" id="btnSaveWhatsappConfig">Salvar Notifica&ccedil;&atilde;o</button>
             </div>
             <p class="g-form-feedback" id="cfgWhatsappFeedback"></p>
-          </section>
-
-          <section class="g-cart-admin-box">
-            <h3 class="g-section-title">Mensagens / Pedidos Salvos no Site</h3>
-            <div class="g-cart-saved-list" id="cartSavedMessagesList">
-              <p class="g-hint">Nenhuma mensagem salva.</p>
-            </div>
           </section>
         </div>
       </div>
       <div class="g-modal-footer g-form-actions g-cart-footer">
         <button type="button" class="g-btn g-btn-ghost" id="btnClearCart">Limpar lista</button>
-        <button type="button" class="g-btn g-btn-primary" id="btnSendCartWhatsapp">Enviar pelo WhatsApp</button>
+        <button type="button" class="g-btn g-btn-primary" id="btnSendCartWhatsapp">Enviar Pedido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Tabela de Pedidos Recebidos (Admin logado) -->
+  <div class="g-modal-overlay" id="pedidosAdminModal">
+    <div class="g-modal g-modal-card g-orders-modal" role="dialog" aria-modal="true" aria-labelledby="pedidosAdminModalTitle">
+      <div class="g-modal-header">
+        <div class="g-modal-header-main">
+          <p class="g-eyebrow">ÁREA LOGADA</p>
+          <h2 class="g-modal-title" id="pedidosAdminModalTitle">Pedidos Recebidos</h2>
+          <p class="g-cart-sub">Todos os pedidos enviados pela vitrine com solicitante, telefone, itens e observa&ccedil;&otilde;es.</p>
+        </div>
+        <button class="g-modal-close" id="closePedidosAdminModal" aria-label="Fechar" type="button">&times;</button>
+      </div>
+      <div class="g-modal-body g-modal-body-scroll">
+        <div class="g-orders-toolbar">
+          <input type="search" id="pedidosSearchInput" class="g-input" placeholder="Buscar por nome, telefone, item ou observa&ccedil;&atilde;o...">
+          <button type="button" class="g-btn g-btn-secondary g-btn-sm" id="btnRefreshPedidos">Atualizar</button>
+          <button type="button" class="g-btn g-btn-primary g-btn-sm" id="btnExportPedidosCsv">⬇ Exportar CSV</button>
+        </div>
+        <div class="g-orders-table-wrap">
+          <table class="g-orders-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Data / Hora</th>
+                <th>Solicitante</th>
+                <th>Telefone</th>
+                <th>Itens Escolhidos</th>
+                <th>Observa&ccedil;&otilde;es</th>
+                <th>A&ccedil;&atilde;o</th>
+              </tr>
+            </thead>
+            <tbody id="pedidosTableBody">
+              <tr><td colspan="7" style="text-align:center;padding:20px;">Carregando pedidos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="g-modal-footer g-form-actions">
+        <button type="button" class="g-btn g-btn-ghost" id="btnClosePedidosAdmin">Fechar</button>
       </div>
     </div>
   </div>

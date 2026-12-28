@@ -75,13 +75,20 @@ const els = {
   btnClearCart: document.getElementById('btnClearCart'),
   btnSendCartWhatsapp: document.getElementById('btnSendCartWhatsapp'),
   cartAdminPanel: document.getElementById('cartAdminPanel'),
-  cfgWhatsappNumero: document.getElementById('cfgWhatsappNumero'),
   cfgNtfyTopic: document.getElementById('cfgNtfyTopic'),
   btnGerarNtfy: document.getElementById('btnGerarNtfy'),
-  cfgWhatsappMensagem: document.getElementById('cfgWhatsappMensagem'),
   btnSaveWhatsappConfig: document.getElementById('btnSaveWhatsappConfig'),
   cfgWhatsappFeedback: document.getElementById('cfgWhatsappFeedback'),
-  cartSavedMessagesList: document.getElementById('cartSavedMessagesList'),
+  btnVerTabelaPedidos: document.getElementById('btnVerTabelaPedidos'),
+  btnOpenPedidosRecebidos: document.getElementById('btnOpenPedidosRecebidos'),
+  pedidosRecebidosCount: document.getElementById('pedidosRecebidosCount'),
+  pedidosAdminModal: document.getElementById('pedidosAdminModal'),
+  closePedidosAdminModal: document.getElementById('closePedidosAdminModal'),
+  btnClosePedidosAdmin: document.getElementById('btnClosePedidosAdmin'),
+  pedidosSearchInput: document.getElementById('pedidosSearchInput'),
+  btnRefreshPedidos: document.getElementById('btnRefreshPedidos'),
+  btnExportPedidosCsv: document.getElementById('btnExportPedidosCsv'),
+  pedidosTableBody: document.getElementById('pedidosTableBody'),
 };
 
 function escapeHtml(value) {
@@ -311,47 +318,109 @@ function renderCart() {
   }).join('');
 }
 
-let whatsappPublicoAtivo = false;
+let savedOrdersCache = [];
 
 async function loadWhatsappConfig() {
   try {
     const cfg = await api('/api/galeria/config-whatsapp', { cache: 'no-store' });
-    whatsappPublicoAtivo = Boolean(cfg && cfg.configured);
-    if (els.btnSendCartWhatsapp && els.btnSendCartWhatsapp.textContent !== 'Preparando...') {
-      els.btnSendCartWhatsapp.textContent = whatsappPublicoAtivo ? 'Enviar pelo WhatsApp' : 'Enviar Pedido';
-    }
     if (isAuthenticated()) {
-      if (els.cfgWhatsappNumero) els.cfgWhatsappNumero.value = (cfg && cfg.whatsappNumero) || '';
       if (els.cfgNtfyTopic) els.cfgNtfyTopic.value = (cfg && cfg.ntfyTopic) || '';
-      if (els.cfgWhatsappMensagem) els.cfgWhatsappMensagem.value = (cfg && cfg.mensagemPadrao) || '';
     }
   } catch (_) {
     // ignora falha silenciosa
   }
 }
 
+function formatPedidosTableRows() {
+  if (!els.pedidosTableBody) return;
+  const q = String((els.pedidosSearchInput && els.pedidosSearchInput.value) || '').trim().toLowerCase();
+  const filtrados = q
+    ? savedOrdersCache.filter((p) =>
+        String(p.cliente_nome || '').toLowerCase().includes(q) ||
+        String(p.cliente_contato || '').toLowerCase().includes(q) ||
+        String(p.observacao || '').toLowerCase().includes(q) ||
+        (p.itens || []).some((it) => String(it).toLowerCase().includes(q))
+      )
+    : savedOrdersCache;
+
+  if (!filtrados.length) {
+    els.pedidosTableBody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;">Nenhum pedido encontrado.</td></tr>';
+    return;
+  }
+
+  els.pedidosTableBody.innerHTML = filtrados.map((p) => {
+    const itensHtml = (p.itens || []).map((it) => `<span class="g-order-item-pill">${escapeHtml(it)}</span>`).join('');
+    const telDigits = String(p.cliente_contato || '').replace(/\D/g, '');
+    const telWa = telDigits.length >= 10
+      ? `<a href="https://wa.me/${telDigits.startsWith('55') ? telDigits : '55' + telDigits}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.cliente_contato)}</a>`
+      : escapeHtml(p.cliente_contato || '-');
+    return `
+      <tr>
+        <td><strong>#${escapeHtml(p.id)}</strong></td>
+        <td style="white-space:nowrap;">${escapeHtml(p.criado_em || '')}</td>
+        <td><strong>${escapeHtml(p.cliente_nome || '-')}</strong></td>
+        <td style="white-space:nowrap;">${telWa}</td>
+        <td>${itensHtml || '-'}</td>
+        <td>${escapeHtml(p.observacao || '-')}</td>
+        <td><button type="button" class="g-btn g-btn-danger g-btn-sm" data-delete-saved-order="${escapeHtml(p.id)}">Excluir</button></td>
+      </tr>
+    `;
+  }).join('');
+}
+
 async function loadSavedOrders() {
-  if (!isAuthenticated() || !els.cartSavedMessagesList) return;
+  if (!isAuthenticated()) return;
   try {
     const data = await api('/api/galeria/pedidos-salvos', { cache: 'no-store' });
-    const pedidos = (data && data.pedidos) || [];
-    if (!pedidos.length) {
-      els.cartSavedMessagesList.innerHTML = '<p class="g-hint">Nenhuma mensagem salva no site.</p>';
-      return;
+    savedOrdersCache = (data && data.pedidos) || [];
+    if (els.pedidosRecebidosCount) {
+      els.pedidosRecebidosCount.textContent = String(savedOrdersCache.length);
     }
-    els.cartSavedMessagesList.innerHTML = pedidos.map((p) => `
-      <div class="g-cart-saved-item">
-        <div class="g-cart-saved-head">
-          <strong>#${escapeHtml(p.id)} ${p.cliente_nome ? '· ' + escapeHtml(p.cliente_nome) : ''}</strong>
-          <span>${escapeHtml(p.criado_em || '')}</span>
-          <button type="button" class="g-btn g-btn-danger g-btn-sm" data-delete-saved-order="${escapeHtml(p.id)}">Excluir</button>
-        </div>
-        <div class="g-cart-saved-msg">${escapeHtml(p.mensagem)}</div>
-      </div>
-    `).join('');
+    formatPedidosTableRows();
   } catch (err) {
-    els.cartSavedMessagesList.innerHTML = `<p class="g-hint">${escapeHtml(err.message || 'Erro ao carregar mensagens.')}</p>`;
+    if (els.pedidosTableBody) {
+      els.pedidosTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:20px;">${escapeHtml(err.message || 'Erro ao carregar pedidos.')}</td></tr>`;
+    }
   }
+}
+
+function exportPedidosCsv() {
+  if (!savedOrdersCache.length) {
+    showToast('Nenhum pedido para exportar.', 'error');
+    return;
+  }
+  const sep = ';';
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const headers = ['ID Pedido', 'Data/Hora', 'Solicitante', 'Telefone', 'Itens Escolhidos', 'Observações'];
+  const rows = savedOrdersCache.map((p) => [
+    p.id,
+    p.criado_em || '',
+    p.cliente_nome || '',
+    p.cliente_contato || '',
+    (p.itens || []).join(' | '),
+    p.observacao || '',
+  ]);
+  const lines = [headers.map(esc).join(sep), ...rows.map((r) => r.map(esc).join(sep))];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `pedidos_vitrine_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function openPedidosAdminModal() {
+  if (!isAuthenticated()) return;
+  closeCartModal();
+  loadSavedOrders();
+  openModal(els.pedidosAdminModal);
+}
+
+function closePedidosAdminModal() {
+  closeModal(els.pedidosAdminModal);
 }
 
 function openCartModal() {
@@ -450,7 +519,23 @@ async function handleSendCartWhatsapp() {
   const website = String((els.cartWebsite && els.cartWebsite.value) || '').trim(); // honeypot
   const itemIds = state.cart.map((it) => Number(it.id)).filter((n) => Number.isInteger(n) && n > 0);
 
-  if (els.btnSendCartWhatsapp) { els.btnSendCartWhatsapp.disabled = true; els.btnSendCartWhatsapp.textContent = 'Preparando...'; }
+  if (clienteNome.length < 2) {
+    setCartFeedback('Informe seu nome para enviar o pedido.', 'error');
+    if (els.cartCustomerName) els.cartCustomerName.focus();
+    return;
+  }
+  if (clienteContato.replace(/\D/g, '').length < 8) {
+    setCartFeedback('Informe um telefone/WhatsApp válido para contato.', 'error');
+    if (els.cartCustomerPhone) els.cartCustomerPhone.focus();
+    return;
+  }
+  if (observacao.length < 2) {
+    setCartFeedback('Informe as observações do pedido.', 'error');
+    if (els.cartNote) els.cartNote.focus();
+    return;
+  }
+
+  if (els.btnSendCartWhatsapp) { els.btnSendCartWhatsapp.disabled = true; els.btnSendCartWhatsapp.textContent = 'Enviando...'; }
   try {
     const res = await fetch('/api/galeria/pedido-whatsapp', {
       method: 'POST',
@@ -503,7 +588,7 @@ async function handleSendCartWhatsapp() {
   } finally {
     if (els.btnSendCartWhatsapp) {
       els.btnSendCartWhatsapp.disabled = getCartCount() === 0;
-      els.btnSendCartWhatsapp.textContent = whatsappPublicoAtivo ? 'Enviar pelo WhatsApp' : 'Enviar Pedido';
+      els.btnSendCartWhatsapp.textContent = 'Enviar Pedido';
     }
   }
 }
@@ -955,18 +1040,15 @@ function bindEvents() {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            whatsappNumero: (els.cfgWhatsappNumero && els.cfgWhatsappNumero.value) || '',
+            whatsappNumero: '',
             ntfyTopic: (els.cfgNtfyTopic && els.cfgNtfyTopic.value) || '',
-            mensagemPadrao: (els.cfgWhatsappMensagem && els.cfgWhatsappMensagem.value) || '',
           }),
         });
         await loadWhatsappConfig();
         if (els.cfgWhatsappFeedback) {
-          els.cfgWhatsappFeedback.textContent = res.configured
-            ? 'WhatsApp público configurado!'
-            : (res.ntfyTopic
-              ? `Notificação privada ativa no tópico "${res.ntfyTopic}" (seu WhatsApp permanece oculto).`
-              : 'Configuração salva: os pedidos ficam salvos aqui no site sem expor seu número.');
+          els.cfgWhatsappFeedback.textContent = res.ntfyTopic
+            ? `Notificação ativa no tópico "${res.ntfyTopic}".`
+            : 'Notificação no celular desativada (pedidos continuam salvos na tabela).';
           els.cfgWhatsappFeedback.className = 'g-form-feedback success';
         }
       } catch (err) {
@@ -977,17 +1059,29 @@ function bindEvents() {
       }
     });
   }
-  if (els.cartSavedMessagesList) {
-    els.cartSavedMessagesList.addEventListener('click', async (e) => {
+  if (els.btnVerTabelaPedidos) els.btnVerTabelaPedidos.addEventListener('click', openPedidosAdminModal);
+  if (els.btnOpenPedidosRecebidos) els.btnOpenPedidosRecebidos.addEventListener('click', () => { if (isAuthenticated()) openPedidosAdminModal(); });
+  if (els.closePedidosAdminModal) els.closePedidosAdminModal.addEventListener('click', closePedidosAdminModal);
+  if (els.btnClosePedidosAdmin) els.btnClosePedidosAdmin.addEventListener('click', closePedidosAdminModal);
+  if (els.pedidosAdminModal) {
+    els.pedidosAdminModal.addEventListener('click', (e) => {
+      if (e.target === els.pedidosAdminModal) closePedidosAdminModal();
+    });
+  }
+  if (els.btnRefreshPedidos) els.btnRefreshPedidos.addEventListener('click', loadSavedOrders);
+  if (els.pedidosSearchInput) els.pedidosSearchInput.addEventListener('input', formatPedidosTableRows);
+  if (els.btnExportPedidosCsv) els.btnExportPedidosCsv.addEventListener('click', exportPedidosCsv);
+  if (els.pedidosTableBody) {
+    els.pedidosTableBody.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-delete-saved-order]');
       if (!btn || !isAuthenticated()) return;
       const id = btn.getAttribute('data-delete-saved-order');
-      if (!id) return;
+      if (!id || !window.confirm(`Excluir o pedido #${id}?`)) return;
       try {
         await api(`/api/galeria/pedidos-salvos/${encodeURIComponent(id)}`, { method: 'DELETE' });
         loadSavedOrders();
       } catch (err) {
-        showToast(err.message || 'Erro ao excluir mensagem.', 'error');
+        showToast(err.message || 'Erro ao excluir pedido.', 'error');
       }
     });
   }
@@ -1153,13 +1247,13 @@ function renderNav() {
 
 function removeAdminElsForGuest() {
   if (isAuthenticated()) return;
-  const toRemove = [els.btnOpenSubmenus, els.btnOpenPostarFoto, els.btnEditPhoto, els.btnDeletePhoto];
+  const toRemove = [els.btnOpenPedidosRecebidos, els.btnOpenSubmenus, els.btnOpenPostarFoto, els.btnEditPhoto, els.btnDeletePhoto];
   toRemove.forEach((el) => { if (el && el.parentNode) el.parentNode.removeChild(el); });
   if (els.heroActions && !els.heroActions.querySelector('button,a')) {
     els.heroActions.remove();
   }
   // Mant\u00e9m apenas vitrine/feed/sidebar/lightbox para visitantes
-  [els.submenusModal, els.postarFotoModal].forEach((m) => { if (m && m.parentNode) m.parentNode.removeChild(m); });
+  [els.submenusModal, els.postarFotoModal, els.pedidosAdminModal].forEach((m) => { if (m && m.parentNode) m.parentNode.removeChild(m); });
 }
 
 function applyAuthUI() {
@@ -1167,7 +1261,9 @@ function applyAuthUI() {
   document.body.classList.toggle('is-public-guest', !auth);
   document.body.classList.toggle('is-authenticated', auth);
   if (auth) {
+    if (els.btnOpenPedidosRecebidos) { els.btnOpenPedidosRecebidos.hidden = false; els.btnOpenPedidosRecebidos.style.display = ''; }
     if (els.btnOpenSubmenus) { els.btnOpenSubmenus.hidden = false; els.btnOpenSubmenus.style.display = ''; }
+    loadSavedOrders();
     if (els.btnOpenPostarFoto) { els.btnOpenPostarFoto.hidden = false; els.btnOpenPostarFoto.style.display = ''; }
     if (els.btnEditPhoto) { els.btnEditPhoto.hidden = false; els.btnEditPhoto.style.display = ''; }
     if (els.btnDeletePhoto) { els.btnDeletePhoto.hidden = false; els.btnDeletePhoto.style.display = ''; }

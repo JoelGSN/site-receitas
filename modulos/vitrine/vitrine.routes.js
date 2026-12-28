@@ -55,12 +55,17 @@ module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disabl
         CREATE TABLE IF NOT EXISTS vitrine_pedidos (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           cliente_nome TEXT NOT NULL DEFAULT '',
+          cliente_contato TEXT NOT NULL DEFAULT '',
           observacao TEXT NOT NULL DEFAULT '',
           itens_json TEXT NOT NULL DEFAULT '[]',
           mensagem TEXT NOT NULL DEFAULT '',
           criado_em TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
         )
       `);
+      const pedCols = await dbAll(db, "PRAGMA table_info(vitrine_pedidos)");
+      if (!(pedCols || []).some((c) => String(c && c.name || '').toLowerCase() === 'cliente_contato')) {
+        await dbRun(db, "ALTER TABLE vitrine_pedidos ADD COLUMN cliente_contato TEXT NOT NULL DEFAULT ''");
+      }
     })().catch((err) => {
       ensureVisivelPromise = null;
       throw err;
@@ -399,7 +404,7 @@ module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disabl
       await ensureVisivelColumn();
       const rows = await dbAll(
         db,
-        'SELECT id, cliente_nome, observacao, itens_json, mensagem, criado_em FROM vitrine_pedidos ORDER BY id DESC LIMIT 100'
+        'SELECT id, cliente_nome, cliente_contato, observacao, itens_json, mensagem, criado_em FROM vitrine_pedidos ORDER BY id DESC LIMIT 200'
       );
       const pedidos = (rows || []).map((r) => {
         let itens = [];
@@ -407,6 +412,7 @@ module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disabl
         return {
           id: r.id,
           cliente_nome: r.cliente_nome || '',
+          cliente_contato: r.cliente_contato || '',
           observacao: r.observacao || '',
           itens: Array.isArray(itens) ? itens : [],
           mensagem: r.mensagem || '',
@@ -468,6 +474,17 @@ module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disabl
       const clienteContato = sanitizePedidoText(req.body && req.body.clienteContato, 40);
       const observacao = sanitizePedidoText(req.body && req.body.observacao, 300);
 
+      if (clienteNome.length < 2) {
+        return res.status(400).json({ error: 'Informe seu nome para enviar o pedido.' });
+      }
+      const contatoDigitos = clienteContato.replace(/\D/g, '');
+      if (contatoDigitos.length < 8) {
+        return res.status(400).json({ error: 'Informe um telefone/WhatsApp válido para contato (com DDD).' });
+      }
+      if (observacao.length < 2) {
+        return res.status(400).json({ error: 'Informe as observações do pedido.' });
+      }
+
       await ensureVisivelColumn();
       const placeholders = itemIds.map(() => '?').join(',');
       const sql = `
@@ -489,18 +506,10 @@ module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disabl
       linhas.push(cfg.mensagemPadrao);
       linhas.push('');
       nomes.forEach((nome) => { linhas.push('• ' + nome); });
-      if (clienteNome || clienteContato || observacao) {
-        linhas.push('');
-      }
-      if (clienteNome) {
-        linhas.push('Nome: ' + clienteNome);
-      }
-      if (clienteContato) {
-        linhas.push('Contato/WhatsApp: ' + clienteContato);
-      }
-      if (observacao) {
-        linhas.push('Observa\u00E7\u00E3o: ' + observacao);
-      }
+      linhas.push('');
+      linhas.push('Solicitante: ' + clienteNome);
+      linhas.push('Telefone: ' + clienteContato);
+      linhas.push('Observações: ' + observacao);
       const mensagem = linhas.join('\n');
 
       if (cfg.ntfyTopic) {
@@ -515,25 +524,19 @@ module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disabl
         }).catch(() => {});
       }
 
-      if (!cfg.configured) {
-        const info = await dbRun(
-          db,
-          'INSERT INTO vitrine_pedidos (cliente_nome, observacao, itens_json, mensagem) VALUES (?, ?, ?, ?)',
-          [clienteNome, observacao, JSON.stringify(nomes), mensagem]
-        );
-        return res.status(200).json({
-          ok: true,
-          mode: 'saved',
-          notified: Boolean(cfg.ntfyTopic),
-          id: info && info.lastID ? info.lastID : null,
-          itens: nomes,
-          message: 'Pedido enviado com sucesso! Em breve entraremos em contato.',
-        });
-      }
-
-      const url = 'https://wa.me/' + cfg.phoneDigits + '?text=' + encodeURIComponent(mensagem);
-
-      return res.status(200).json({ ok: true, mode: 'whatsapp', itens: nomes, url });
+      const info = await dbRun(
+        db,
+        'INSERT INTO vitrine_pedidos (cliente_nome, cliente_contato, observacao, itens_json, mensagem) VALUES (?, ?, ?, ?, ?)',
+        [clienteNome, clienteContato, observacao, JSON.stringify(nomes), mensagem]
+      );
+      return res.status(200).json({
+        ok: true,
+        mode: 'saved',
+        notified: Boolean(cfg.ntfyTopic),
+        id: info && info.lastID ? info.lastID : null,
+        itens: nomes,
+        message: 'Pedido enviado com sucesso! Em breve entraremos em contato.',
+      });
     } catch (err) {
       console.error('Erro ao gerar link de pedido WhatsApp:', err);
       return res.status(500).json({ error: 'Erro ao preparar o pedido para WhatsApp.' });

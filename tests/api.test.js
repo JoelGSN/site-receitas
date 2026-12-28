@@ -216,7 +216,7 @@ describe('Site-receitas API & Segurança', () => {
     assert.equal(got429, true);
   });
 
-  it('salva pedido no site sem WhatsApp e envia via WhatsApp quando configurado', async () => {
+  it('exige nome, telefone e observacao e salva pedido tabelado no site', async () => {
     const pngBytes = Buffer.from(
       '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
       'hex'
@@ -228,43 +228,35 @@ describe('Site-receitas API & Segurança', () => {
     assert.equal(up.status, 201);
     const fotoId = up.json.id;
 
-    // 1. Sem WhatsApp configurado: pedido de visitante (sem Cookie) deve ser salvo no site
+    // 1. Deve rejeitar se faltar nome, telefone ou observação
+    const pedIncompleto = await request('/api/galeria/pedido-whatsapp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: '' },
+      body: JSON.stringify({ itemIds: [fotoId], clienteNome: 'Maria', clienteContato: '', observacao: 'Teste' }),
+    });
+    assert.equal(pedIncompleto.status, 400);
+
+    // 2. Pedido completo de visitante (sem Cookie) é salvo no site
     const ped1 = await request('/api/galeria/pedido-whatsapp', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: '' },
-      body: JSON.stringify({ itemIds: [fotoId], clienteNome: 'Maria', observacao: 'Sem lactose' }),
+      body: JSON.stringify({
+        itemIds: [fotoId],
+        clienteNome: 'Maria',
+        clienteContato: '(11) 98888-7777',
+        observacao: 'Sem lactose, festa dia 15',
+      }),
     });
     assert.equal(ped1.status, 200, ped1.text);
     assert.equal(ped1.json.mode, 'saved');
 
-    // Usuário logado vê a mensagem salva no carrinho
+    // 3. Usuário logado vê o pedido tabelado com solicitante, telefone, itens e observações
     const list1 = await request('/api/galeria/pedidos-salvos');
     assert.equal(list1.status, 200);
     assert.equal(list1.json.pedidos.length, 1);
     assert.equal(list1.json.pedidos[0].cliente_nome, 'Maria');
-
-    // 2. Usuário logado configura WhatsApp e mensagem padrão
-    const cfgPut = await request('/api/galeria/config-whatsapp', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        whatsappNumero: '(11) 99999-8888',
-        mensagemPadrao: 'Olá! Quero encomendar:',
-      }),
-    });
-    assert.equal(cfgPut.status, 200);
-    assert.equal(cfgPut.json.configured, true);
-
-    // 3. Visitante envia pedido e recebe URL do WhatsApp com mensagem padrão + item
-    const ped2 = await request('/api/galeria/pedido-whatsapp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: '' },
-      body: JSON.stringify({ itemIds: [fotoId], clienteNome: 'João', observacao: '' }),
-    });
-    assert.equal(ped2.status, 200);
-    assert.equal(ped2.json.mode, 'whatsapp');
-    assert.ok(ped2.json.url.startsWith('https://wa.me/11999998888?text='));
-    assert.ok(decodeURIComponent(ped2.json.url).includes('Olá! Quero encomendar:'));
-    assert.ok(decodeURIComponent(ped2.json.url).includes('Bolo Teste Carrinho'));
+    assert.equal(list1.json.pedidos[0].cliente_contato, '(11) 98888-7777');
+    assert.equal(list1.json.pedidos[0].observacao, 'Sem lactose, festa dia 15');
+    assert.deepEqual(list1.json.pedidos[0].itens, ['Bolo Teste Carrinho']);
   });
 });

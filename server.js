@@ -134,4 +134,15 @@ if (require.main === module && process.env.VERCEL !== '1') {
   });
 }
 
-module.exports = { createApp };
+let cachedDefaultApp = null;
+async function vercelHandler(req, res) {
+  if (!cachedDefaultApp) {
+    const instance = createApp();
+    await instance.ready;
+    cachedDefaultApp = instance.app;
+  }
+  return cachedDefaultApp(req, res);
+}
+vercelHandler.createApp = createApp;
+
+module.exports = vercelHandler;

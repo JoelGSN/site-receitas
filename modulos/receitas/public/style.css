@@ -855,7 +855,16 @@ body.page-receitas {
 /* Image input/preview */
 .image-source-row { display: flex; gap: 10px; align-items: center; }
 .image-source-row .input { flex: 1 1 auto; }
-.image-file-btn { flex: 0 0 auto; }
+.image-file-btn {
+  flex: 0 0 auto;
+  background: #dff3e3;
+  border-color: #9cccab;
+  color: #1f5a36;
+}
+.image-file-btn:hover {
+  background: #cfead6;
+  border-color: #7fba95;
+}
 .image-preview-wrap { margin-top: 10px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .image-preview { width: 120px; height: 80px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: #f6f1eb; }
 @media (max-width: 720px) {

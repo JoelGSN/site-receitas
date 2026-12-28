@@ -6,7 +6,7 @@
   <title>Vitrine de Fotos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2&#63;family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/site-nav.css">
   <link rel="stylesheet" href="/vitrine/galeria.css">
 </head>
@@ -15,8 +15,15 @@
     <div class="site-topbar-inner">
       <nav class="site-nav" id="siteNav" aria-label="Navega&ccedil;&atilde;o principal">
         <a class="site-nav-link is-active" href="/" aria-current="page">Vitrine de Fotos</a>
-        <a class="site-nav-link nav-guest-only" id="btnLoginNav" href="/login.html">Login</a>
       </nav>
+      <div class="site-topbar-actions" id="siteTopbarActions">
+        <button class="g-cart-trigger" id="btnOpenCart" type="button" aria-label="Abrir pedido" aria-haspopup="dialog">
+          <span class="g-cart-trigger-icon" aria-hidden="true">&#128722;</span>
+          <span class="g-cart-trigger-text">Pedido</span>
+          <span class="g-cart-badge" id="cartBadge">0</span>
+        </button>
+        <a class="site-nav-link nav-guest-only" id="btnLoginNav" href="/login.html">Login</a>
+      </div>
     </div>
   </header>
 
@@ -82,6 +89,7 @@
         <div class="g-lightbox-footer">
           <span class="g-lightbox-date" id="lightboxDate"></span>
           <div class="g-lightbox-actions">
+            <button class="g-btn g-btn-primary g-btn-sm" id="btnAddToCartLightbox" type="button">Adicionar ao pedido</button>
             <button class="g-btn g-btn-secondary g-btn-sm" id="btnEditPhoto" type="button">Editar postagem</button>
             <button class="g-btn g-btn-danger g-btn-sm" id="btnDeletePhoto" type="button">Excluir postagem</button>
           </div>
@@ -175,6 +183,86 @@
           <button type="submit" class="g-btn g-btn-primary" id="btnPublish">Publicar Foto</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Pedido / Carrinho -->
+  <div class="g-modal-overlay" id="cartModal">
+    <div class="g-modal g-modal-card g-cart-modal" role="dialog" aria-modal="true" aria-labelledby="cartModalTitle">
+      <div class="g-modal-header">
+        <div class="g-modal-header-main">
+          <p class="g-eyebrow">SEU PEDIDO</p>
+          <h2 class="g-modal-title" id="cartModalTitle">Itens selecionados</h2>
+          <p class="g-cart-sub">Revise os itens e envie sua lista pelo WhatsApp. Sem quantidade e sem pre&ccedil;o por aqui.</p>
+        </div>
+        <button class="g-modal-close" id="closeCartModal" aria-label="Fechar" type="button">&times;</button>
+      </div>
+      <div class="g-modal-body g-modal-body-scroll g-cart-body">
+        <div class="g-cart-list" id="cartList"></div>
+        <div class="g-cart-empty" id="cartEmpty">
+          <div class="g-cart-empty-icon">&#128722;</div>
+          <p class="g-cart-empty-title">Seu pedido est&aacute; vazio</p>
+          <p class="g-cart-empty-text">Adicione itens da vitrine para montar sua lista.</p>
+        </div>
+        <div class="g-cart-form" id="cartFormWrap">
+          <div class="g-field">
+            <label class="g-label" for="cartCustomerName">Seu nome (opcional)</label>
+            <input type="text" id="cartCustomerName" class="g-input" maxlength="80" placeholder="Como podemos te chamar?">
+          </div>
+          <div class="g-field">
+            <label class="g-label" for="cartCustomerPhone">Seu WhatsApp / Telefone (opcional)</label>
+            <input type="text" id="cartCustomerPhone" class="g-input" maxlength="40" placeholder="Ex: (11) 99999-9999">
+          </div>
+          <div class="g-field">
+            <label class="g-label" for="cartNote">Observa&ccedil;&atilde;o (opcional)</label>
+            <textarea id="cartNote" class="g-input g-textarea g-textarea-sm" rows="2" maxlength="300" placeholder="Ex.: gostaria de saber disponibilidade e valores"></textarea>
+          </div>
+          <!-- Honeypot anti-bot (n&atilde;o preencher) -->
+          <div class="g-hp-field" aria-hidden="true">
+            <label for="cartWebsite">Website</label>
+            <input type="text" id="cartWebsite" name="website" tabindex="-1" autocomplete="off">
+          </div>
+          <p class="g-form-feedback" id="cartFeedback"></p>
+        </div>
+
+        <div class="g-cart-admin-panel g-is-hidden" id="cartAdminPanel">
+          <section class="g-cart-admin-box">
+            <h3 class="g-section-title">Configurar WhatsApp</h3>
+            <p class="g-hint">Informe o n&uacute;mero recebedor (com DDD). Se deixar em branco, os pedidos ficar&atilde;o salvos aqui no site.</p>
+            <div class="g-field">
+              <label class="g-label" for="cfgWhatsappNumero">N&uacute;mero do WhatsApp p&uacute;blico (opcional)</label>
+              <input type="text" id="cfgWhatsappNumero" class="g-input" maxlength="20" placeholder="Deixe vazio para ocultar seu n&uacute;mero">
+            </div>
+            <div class="g-field">
+              <label class="g-label" for="cfgNtfyTopic">Notifica&ccedil;&atilde;o privada no celular (ntfy.sh &mdash; gratuito e sem expor seu n&uacute;mero)</label>
+              <div class="g-inline-form">
+                <input type="text" id="cfgNtfyTopic" class="g-input" maxlength="80" placeholder="Ex: vitrine-pedidos-seunome">
+                <button type="button" class="g-btn g-btn-secondary g-btn-sm" id="btnGerarNtfy">Gerar T&oacute;pico</button>
+              </div>
+              <p class="g-hint">Instale o app gratuito <strong>ntfy</strong> no celular e inscreva-se neste t&oacute;pico para receber os pedidos na hora sem mostrar seu WhatsApp.</p>
+            </div>
+            <div class="g-field">
+              <label class="g-label" for="cfgWhatsappMensagem">Mensagem padr&atilde;o</label>
+              <textarea id="cfgWhatsappMensagem" class="g-input g-textarea g-textarea-sm" rows="2" maxlength="300" placeholder="Ol&aacute;! Vim pela vitrine do site e gostaria de falar sobre estes itens:"></textarea>
+            </div>
+            <div class="g-inline-form">
+              <button type="button" class="g-btn g-btn-primary g-btn-sm" id="btnSaveWhatsappConfig">Salvar Configura&ccedil;&otilde;es</button>
+            </div>
+            <p class="g-form-feedback" id="cfgWhatsappFeedback"></p>
+          </section>
+
+          <section class="g-cart-admin-box">
+            <h3 class="g-section-title">Mensagens / Pedidos Salvos no Site</h3>
+            <div class="g-cart-saved-list" id="cartSavedMessagesList">
+              <p class="g-hint">Nenhuma mensagem salva.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="g-modal-footer g-form-actions g-cart-footer">
+        <button type="button" class="g-btn g-btn-ghost" id="btnClearCart">Limpar lista</button>
+        <button type="button" class="g-btn g-btn-primary" id="btnSendCartWhatsapp">Enviar pelo WhatsApp</button>
+      </div>
     </div>
   </div>
 

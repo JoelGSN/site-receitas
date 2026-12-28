@@ -1,10 +1,10 @@
-﻿const express = require('express');
+const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const csv = require('csv-parser');
-const multer = require('multer');
+const { createImageUpload, removeLocalUpload, isSafeImageUrl } = require('../../lib/upload');
 
-module.exports = function createReceitasRouter(db, { upload }) {
+module.exports = function createReceitasRouter(db, { upload, rootDir = path.resolve(__dirname, '..', '..') }) {
   const router = express.Router();
 
   // Verificação condicional segura da coluna de imagem (preserva dados)
@@ -21,26 +21,8 @@ module.exports = function createReceitasRouter(db, { upload }) {
     }
   });
 
-  const RECEITAS_UPLOADS_DIR = path.join(__dirname, '..', '..', 'public', 'uploads', 'receitas');
-  fs.mkdirSync(RECEITAS_UPLOADS_DIR, { recursive: true });
-
-  const imageStorage = multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, RECEITAS_UPLOADS_DIR),
-    filename: (_req, file, cb) => {
-      const ext = path.extname(String(file.originalname || '')).toLowerCase() || '.jpg';
-      const safeExt = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif'].includes(ext) ? ext : '.jpg';
-      const name = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}${safeExt}`;
-      cb(null, name);
-    }
-  });
-  const imageUpload = multer({
-    storage: imageStorage,
-    limits: { fileSize: 5 * 1024 * 1024 },
-    fileFilter: (_req, file, cb) => {
-      const ok = String(file.mimetype || '').toLowerCase().startsWith('image/');
-      cb(ok ? null : new Error('Arquivo de imagem inválido.'), ok);
-    }
-  });
+  const RECEITAS_UPLOADS_DIR = path.join(rootDir, 'public', 'uploads', 'receitas');
+  const multerImageMiddleware = createImageUpload({ destDir: RECEITAS_UPLOADS_DIR, maxSizeBytes: 5 * 1024 * 1024 })('imagem');
 
   function getBody(req) {
     const body = req && req.body && typeof req.body === 'object' ? { ...req.body } : {};
@@ -71,7 +53,14 @@ module.exports = function createReceitasRouter(db, { upload }) {
     }
     if (remover) return '';
     const url = String(body.imagem_url || body.imagemUrl || '').trim();
-    if (url) return url;
+    if (url) {
+      if (!isSafeImageUrl(url)) {
+        const err = new Error('URL de imagem inválida. Use http://, https:// ou /uploads/.');
+        err.statusCode = 400;
+        throw err;
+      }
+      return url;
+    }
     return String(currentImageUrl || '').trim();
   }
 
@@ -95,15 +84,7 @@ module.exports = function createReceitasRouter(db, { upload }) {
     };
   }
 
-  function multerImageMiddleware(req, res, next) {
-    imageUpload.single('imagem')(req, res, (uploadErr) => {
-      if (!uploadErr) return next();
-      if (uploadErr.code === 'LIMIT_FILE_SIZE') {
-        return res.status(400).json({ error: 'Imagem muito grande (máx. 5 MB).' });
-      }
-      return res.status(400).json({ error: uploadErr.message || 'Erro no upload da imagem.' });
-    });
-  }
+  // Upload de imagem tratado por multerImageMiddleware (lib/upload.js)
 
   function normalizeText(value) {
     return String(value || '')
@@ -393,6 +374,12 @@ module.exports = function createReceitasRouter(db, { upload }) {
         const haystack = normalizeText(`${row.ingredientes_busca || ''} ${row.ingredientes_exibicao || ''} ${row.titulo || ''}`);
         return ingredientes.every((ing) => haystack.includes(ing));
       });
+      const limitParam = parseInt(req.query.limit, 10);
+      const offsetParam = parseInt(req.query.offset, 10);
+      if (Number.isInteger(limitParam) && limitParam > 0) {
+        const start = Number.isInteger(offsetParam) && offsetParam >= 0 ? offsetParam : 0;
+        return res.json(filtered.slice(start, start + Math.min(limitParam, 200)));
+      }
       res.json(filtered);
     });
   });
@@ -408,7 +395,12 @@ module.exports = function createReceitasRouter(db, { upload }) {
   router.post('/receitas', multerImageMiddleware, (req, res) => {
     const raw = parseRecipeBody(req);
     const recipe = normalizeRecipe(raw);
-    recipe.imagem_url = resolveImagemUrl(req, '');
+    try {
+      recipe.imagem_url = resolveImagemUrl(req, '');
+    } catch (imgErr) {
+      if (req.file && req.file.path) { try { fs.unlinkSync(req.file.path); } catch (_) {} }
+      return res.status(imgErr.statusCode || 400).json({ error: imgErr.message });
+    }
     const titulo = String(recipe.titulo || raw.titulo || '').trim();
     const categoria = String(recipe.categoria || raw.categoria || '').trim();
     recipe.titulo = titulo;
@@ -491,7 +483,12 @@ module.exports = function createReceitasRouter(db, { upload }) {
         return res.status(400).json({ error: 'Titulo e categoria sao obrigatorios.' });
       }
 
-      recipe.imagem_url = resolveImagemUrl(req, existing.imagem_url);
+      try {
+        recipe.imagem_url = resolveImagemUrl(req, existing.imagem_url);
+      } catch (imgErr) {
+        if (req.file && req.file.path) { try { fs.unlinkSync(req.file.path); } catch (_) {} }
+        return res.status(imgErr.statusCode || 400).json({ error: imgErr.message });
+      }
 
       db.get('SELECT id FROM receitas WHERE LOWER(TRIM(titulo)) = LOWER(TRIM(?)) AND id <> ? LIMIT 1', [titulo, id], (dupErr, dup) => {
         if (dupErr) return res.status(500).json({ error: 'Erro ao validar receita.' });
@@ -500,6 +497,9 @@ module.exports = function createReceitasRouter(db, { upload }) {
         const values = [titulo, categoria, recipe.rendimento, recipe.ingredientes_busca, recipe.ingredientes_exibicao, recipe.modo_preparo, recipe.imagem_url, id];
         db.run(sql, values, function (updateErr) {
           if (updateErr) return res.status(500).json({ error: 'Erro ao atualizar receita.' });
+          if (existing.imagem_url && existing.imagem_url !== recipe.imagem_url) {
+            removeLocalUpload(rootDir, existing.imagem_url, '/uploads/receitas/');
+          }
           res.json({ id, ...existing, ...recipe, titulo, categoria, imagem_url: recipe.imagem_url });
         });
       });
@@ -509,10 +509,15 @@ module.exports = function createReceitasRouter(db, { upload }) {
   router.delete('/receitas/:id', (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID invalido.' });
-    db.run('DELETE FROM receitas WHERE id = ?', [id], function (err) {
-      if (err) return res.status(500).json({ error: 'Erro ao excluir receita.' });
-      if (this.changes === 0) return res.status(404).json({ error: 'Receita nao encontrada.' });
-      res.json({ success: true });
+    db.get('SELECT id, imagem_url FROM receitas WHERE id = ?', [id], (findErr, existing) => {
+      if (findErr) return res.status(500).json({ error: 'Erro ao excluir receita.' });
+      if (!existing) return res.status(404).json({ error: 'Receita nao encontrada.' });
+      db.run('DELETE FROM receitas WHERE id = ?', [id], function (err) {
+        if (err) return res.status(500).json({ error: 'Erro ao excluir receita.' });
+        if (this.changes === 0) return res.status(404).json({ error: 'Receita nao encontrada.' });
+        removeLocalUpload(rootDir, existing.imagem_url, '/uploads/receitas/');
+        res.json({ success: true });
+      });
     });
   });
 
@@ -547,22 +552,38 @@ module.exports = function createReceitasRouter(db, { upload }) {
 
       await new Promise((resolve, reject) => {
         db.serialize(() => {
-          const checkStmt = db.prepare('SELECT id FROM receitas WHERE LOWER(TRIM(titulo)) = LOWER(TRIM(?)) LIMIT 1');
-          const insertStmt = db.prepare(`INSERT INTO receitas (titulo, categoria, rendimento, ingredientes_busca, ingredientes_exibicao, modo_preparo, imagem_url, data_inclusao) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-          const processNext = (index) => {
-            if (index >= recipes.length) { checkStmt.finalize(); insertStmt.finalize((e) => (e ? reject(e) : resolve())); return; }
-            const recipe = recipes[index];
-            if (!recipe.titulo || !recipe.categoria) { skippedInvalid++; processNext(index + 1); return; }
-            checkStmt.get([recipe.titulo], (err, existing) => {
-              if (err) { checkStmt.finalize(); insertStmt.finalize(); reject(err); return; }
-              if (existing) { skippedDuplicate++; processNext(index + 1); return; }
-              insertStmt.run([recipe.titulo, recipe.categoria, recipe.rendimento, recipe.ingredientes_busca, recipe.ingredientes_exibicao, recipe.modo_preparo, recipe.imagem_url, new Date().toISOString()], (insertErr) => {
-                if (insertErr) { checkStmt.finalize(); insertStmt.finalize(); reject(insertErr); return; }
-                inserted++; processNext(index + 1);
+          db.run('BEGIN TRANSACTION', (txErr) => {
+            if (txErr) return reject(txErr);
+            const checkStmt = db.prepare('SELECT id FROM receitas WHERE LOWER(TRIM(titulo)) = LOWER(TRIM(?)) LIMIT 1');
+            const insertStmt = db.prepare(`INSERT INTO receitas (titulo, categoria, rendimento, ingredientes_busca, ingredientes_exibicao, modo_preparo, imagem_url, data_inclusao) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+            const rollbackAndReject = (err) => {
+              checkStmt.finalize();
+              insertStmt.finalize(() => {
+                db.run('ROLLBACK', () => reject(err));
               });
-            });
-          };
-          processNext(0);
+            };
+            const processNext = (index) => {
+              if (index >= recipes.length) {
+                checkStmt.finalize();
+                insertStmt.finalize((e) => {
+                  if (e) return db.run('ROLLBACK', () => reject(e));
+                  db.run('COMMIT', (cErr) => (cErr ? reject(cErr) : resolve()));
+                });
+                return;
+              }
+              const recipe = recipes[index];
+              if (!recipe.titulo || !recipe.categoria) { skippedInvalid++; processNext(index + 1); return; }
+              checkStmt.get([recipe.titulo], (err, existing) => {
+                if (err) return rollbackAndReject(err);
+                if (existing) { skippedDuplicate++; processNext(index + 1); return; }
+                insertStmt.run([recipe.titulo, recipe.categoria, recipe.rendimento, recipe.ingredientes_busca, recipe.ingredientes_exibicao, recipe.modo_preparo, recipe.imagem_url, new Date().toISOString()], (insertErr) => {
+                  if (insertErr) return rollbackAndReject(insertErr);
+                  inserted++; processNext(index + 1);
+                });
+              });
+            };
+            processNext(0);
+          });
         });
       });
 

@@ -1,9 +1,13 @@
 const express = require('express');
 const crypto = require('crypto');
+const { dbGet, dbRun } = require('../../lib/db');
+const { createRateLimiter } = require('../../lib/rateLimit');
 
 const COOKIE_NAME = 'site_receitas_session';
 const SESSION_DAYS = 7;
 const SESSION_MAX_AGE = SESSION_DAYS * 24 * 60 * 60;
+const DEV_FALLBACK_SECRET = 'site-receitas-dev-secret-change-me';
+let warnedMissingSecret = false;
 
 function b64urlEncode(input) {
   return Buffer.from(input).toString('base64url');
@@ -13,7 +17,13 @@ function b64urlDecode(input) {
 }
 
 function getSecret() {
-  return process.env.AUTH_SECRET || process.env.SESSION_SECRET || 'site-receitas-dev-secret-change-me';
+  const configured = String(process.env.AUTH_SECRET || process.env.SESSION_SECRET || '').trim();
+  if (configured) return configured;
+  if (!warnedMissingSecret && (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1')) {
+    warnedMissingSecret = true;
+    console.warn('[auth] AVISO: AUTH_SECRET não definido em produção. Configure AUTH_SECRET nas variáveis de ambiente.');
+  }
+  return DEV_FALLBACK_SECRET;
 }
 
 function signPayload(payloadB64) {
@@ -120,16 +130,7 @@ function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(expected, actual);
 }
 
-function dbGet(db, sql, params) {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params || [], (err, row) => err ? reject(err) : resolve(row));
-  });
-}
-function dbRun(db, sql, params) {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params || [], function (err) { err ? reject(err) : resolve(this); });
-  });
-}
+// dbGet / dbRun importados de ../../lib/db
 
 async function ensureUsuariosTable(db) {
   await dbRun(db, `
@@ -194,8 +195,16 @@ function requireAuth(req, res, next) {
   return res.redirect(`/login.html?next=${nextUrl}`);
 }
 
-module.exports = function createAuthRouter(db) {
+module.exports = function createAuthRouter(db, options = {}) {
   const router = express.Router();
+  const disableRateLimit = Boolean(options.disableRateLimit);
+  const authLimiter = createRateLimiter({
+    limit: options.authRateLimit || 10,
+    windowMs: options.authRateWindowMs || (5 * 60 * 1000),
+  });
+  const limitAuth = disableRateLimit
+    ? (_req, _res, next) => next()
+    : authLimiter.middleware('Muitas tentativas de autenticação. Aguarde alguns minutos e tente novamente.');
 
   ensureAuthReady(db).catch((err) => {
     console.error('[auth] Erro ao preparar autenticação:', err && err.message ? err.message : err);
@@ -212,7 +221,7 @@ module.exports = function createAuthRouter(db) {
     }
   });
 
-  router.post('/setup', async (req, res) => {
+  router.post('/setup', limitAuth, async (req, res) => {
     try {
       await ensureAuthReady(db);
       const alreadyConfigured = await hasAnyUser(db);
@@ -256,7 +265,7 @@ module.exports = function createAuthRouter(db) {
     }
   });
 
-  router.post('/login', async (req, res) => {
+  router.post('/login', limitAuth, async (req, res) => {
     try {
       await ensureAuthReady(db);
       const needsSetup = !(await hasAnyUser(db));
@@ -292,7 +301,7 @@ module.exports = function createAuthRouter(db) {
     return res.json({ authenticated: false });
   });
 
-  router.post('/change-password', requireAuth, async (req, res) => {
+  router.post('/change-password', requireAuth, limitAuth, async (req, res) => {
     try {
       const currentPassword = String((req.body && req.body.currentPassword) || '');
       const newPassword = String((req.body && req.body.newPassword) || '');

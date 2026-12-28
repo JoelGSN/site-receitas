@@ -1,3 +1,5 @@
+const CART_STORAGE_KEY = 'vitrine_pedido_v1';
+
 const state = {
   submenus: [],
   photos: [],
@@ -6,6 +8,7 @@ const state = {
   editingPhotoId: null,
   auth: { authenticated: false, user: null },
   pendingVisibilityIds: new Set(),
+  cart: [],
 };
 
 const els = {
@@ -54,7 +57,31 @@ const els = {
   lightboxDate: document.getElementById('lightboxDate'),
   btnEditPhoto: document.getElementById('btnEditPhoto'),
   btnDeletePhoto: document.getElementById('btnDeletePhoto'),
+  btnAddToCartLightbox: document.getElementById('btnAddToCartLightbox'),
   toast: document.getElementById('toast'),
+
+  btnOpenCart: document.getElementById('btnOpenCart'),
+  cartBadge: document.getElementById('cartBadge'),
+  cartModal: document.getElementById('cartModal'),
+  closeCartModal: document.getElementById('closeCartModal'),
+  cartList: document.getElementById('cartList'),
+  cartEmpty: document.getElementById('cartEmpty'),
+  cartFormWrap: document.getElementById('cartFormWrap'),
+  cartCustomerName: document.getElementById('cartCustomerName'),
+  cartCustomerPhone: document.getElementById('cartCustomerPhone'),
+  cartNote: document.getElementById('cartNote'),
+  cartWebsite: document.getElementById('cartWebsite'),
+  cartFeedback: document.getElementById('cartFeedback'),
+  btnClearCart: document.getElementById('btnClearCart'),
+  btnSendCartWhatsapp: document.getElementById('btnSendCartWhatsapp'),
+  cartAdminPanel: document.getElementById('cartAdminPanel'),
+  cfgWhatsappNumero: document.getElementById('cfgWhatsappNumero'),
+  cfgNtfyTopic: document.getElementById('cfgNtfyTopic'),
+  btnGerarNtfy: document.getElementById('btnGerarNtfy'),
+  cfgWhatsappMensagem: document.getElementById('cfgWhatsappMensagem'),
+  btnSaveWhatsappConfig: document.getElementById('btnSaveWhatsappConfig'),
+  cfgWhatsappFeedback: document.getElementById('cfgWhatsappFeedback'),
+  cartSavedMessagesList: document.getElementById('cartSavedMessagesList'),
 };
 
 function escapeHtml(value) {
@@ -203,6 +230,284 @@ function normalizeFocusY(value) {
   return 'center';
 }
 
+function loadCart() {
+  try { localStorage.removeItem(CART_STORAGE_KEY); } catch (_) {}
+  state.cart = [];
+}
+
+function saveCart() {
+  // Carrinho não persiste em cache: fechou a página, limpa tudo.
+}
+
+function isInCart(id) {
+  const n = Number(id);
+  return state.cart.some((item) => Number(item.id) === n);
+}
+
+function getCartCount() {
+  return state.cart.length;
+}
+
+function updateCartBadge() {
+  if (!els.cartBadge) return;
+  const count = getCartCount();
+  els.cartBadge.textContent = String(count);
+  els.cartBadge.classList.toggle('is-empty', count === 0);
+  if (els.btnOpenCart) {
+    const label = count === 1 ? 'Abrir pedido (1 item)' : `Abrir pedido (${count} itens)`;
+    els.btnOpenCart.setAttribute('aria-label', label);
+  }
+}
+
+function setCartFeedback(message, type) {
+  if (!els.cartFeedback) return;
+  els.cartFeedback.textContent = message || '';
+  els.cartFeedback.className = 'g-form-feedback' + (type === 'success' ? ' success' : '');
+}
+
+function syncCartWithPhotos() {
+  if (!state.cart.length || !state.photos.length) return;
+  let changed = false;
+  state.cart = state.cart.map((item) => {
+    const photo = state.photos.find((p) => Number(p.id) === Number(item.id));
+    if (!photo) return item;
+    const titulo = String(photo.titulo || item.titulo || 'Item').slice(0, 160);
+    const submenu_nome = String(photo.submenu_nome || '').slice(0, 120);
+    if (titulo !== item.titulo || submenu_nome !== item.submenu_nome) {
+      changed = true;
+      return { ...item, titulo, submenu_nome };
+    }
+    return item;
+  });
+  if (changed) saveCart();
+}
+
+function renderCart() {
+  if (!els.cartList || !els.cartEmpty) return;
+  const items = state.cart;
+  if (!items.length) {
+    els.cartList.innerHTML = '';
+    els.cartEmpty.classList.add('show');
+    if (els.cartFormWrap) els.cartFormWrap.classList.add('is-hidden');
+    if (els.btnSendCartWhatsapp) els.btnSendCartWhatsapp.disabled = true;
+    if (els.btnClearCart) els.btnClearCart.disabled = true;
+    return;
+  }
+  els.cartEmpty.classList.remove('show');
+  if (els.cartFormWrap) els.cartFormWrap.classList.remove('is-hidden');
+  if (els.btnSendCartWhatsapp) els.btnSendCartWhatsapp.disabled = false;
+  if (els.btnClearCart) els.btnClearCart.disabled = false;
+  els.cartList.innerHTML = items.map((item) => {
+    const nome = escapeHtml(item.titulo || 'Item');
+    const cat = escapeHtml(item.submenu_nome || 'Sem categoria');
+    return `
+      <div class="g-cart-item" data-cart-id="${escapeHtml(item.id)}">
+        <div class="g-cart-item-info">
+          <p class="g-cart-item-name">${nome}</p>
+          <p class="g-cart-item-cat">${cat}</p>
+        </div>
+        <button type="button" class="g-cart-item-remove" data-cart-remove="${escapeHtml(item.id)}" aria-label="Remover ${nome}" title="Remover">&times;</button>
+      </div>`;
+  }).join('');
+}
+
+let whatsappPublicoAtivo = false;
+
+async function loadWhatsappConfig() {
+  try {
+    const cfg = await api('/api/galeria/config-whatsapp', { cache: 'no-store' });
+    whatsappPublicoAtivo = Boolean(cfg && cfg.configured);
+    if (els.btnSendCartWhatsapp && els.btnSendCartWhatsapp.textContent !== 'Preparando...') {
+      els.btnSendCartWhatsapp.textContent = whatsappPublicoAtivo ? 'Enviar pelo WhatsApp' : 'Enviar Pedido';
+    }
+    if (isAuthenticated()) {
+      if (els.cfgWhatsappNumero) els.cfgWhatsappNumero.value = (cfg && cfg.whatsappNumero) || '';
+      if (els.cfgNtfyTopic) els.cfgNtfyTopic.value = (cfg && cfg.ntfyTopic) || '';
+      if (els.cfgWhatsappMensagem) els.cfgWhatsappMensagem.value = (cfg && cfg.mensagemPadrao) || '';
+    }
+  } catch (_) {
+    // ignora falha silenciosa
+  }
+}
+
+async function loadSavedOrders() {
+  if (!isAuthenticated() || !els.cartSavedMessagesList) return;
+  try {
+    const data = await api('/api/galeria/pedidos-salvos', { cache: 'no-store' });
+    const pedidos = (data && data.pedidos) || [];
+    if (!pedidos.length) {
+      els.cartSavedMessagesList.innerHTML = '<p class="g-hint">Nenhuma mensagem salva no site.</p>';
+      return;
+    }
+    els.cartSavedMessagesList.innerHTML = pedidos.map((p) => `
+      <div class="g-cart-saved-item">
+        <div class="g-cart-saved-head">
+          <strong>#${escapeHtml(p.id)} ${p.cliente_nome ? '· ' + escapeHtml(p.cliente_nome) : ''}</strong>
+          <span>${escapeHtml(p.criado_em || '')}</span>
+          <button type="button" class="g-btn g-btn-danger g-btn-sm" data-delete-saved-order="${escapeHtml(p.id)}">Excluir</button>
+        </div>
+        <div class="g-cart-saved-msg">${escapeHtml(p.mensagem)}</div>
+      </div>
+    `).join('');
+  } catch (err) {
+    els.cartSavedMessagesList.innerHTML = `<p class="g-hint">${escapeHtml(err.message || 'Erro ao carregar mensagens.')}</p>`;
+  }
+}
+
+function openCartModal() {
+  setCartFeedback('', '');
+  if (els.cfgWhatsappFeedback) els.cfgWhatsappFeedback.textContent = '';
+  const auth = isAuthenticated();
+  if (els.cartAdminPanel) els.cartAdminPanel.classList.toggle('g-is-hidden', !auth);
+  renderCart();
+  loadWhatsappConfig();
+  if (auth) loadSavedOrders();
+  openModal(els.cartModal);
+}
+
+function closeCartModal() {
+  closeModal(els.cartModal);
+}
+
+function addToCart(photo) {
+  if (!photo) return;
+  const id = Number(photo.id);
+  if (!Number.isInteger(id) || id <= 0) return;
+  if (isInCart(id)) {
+    showToast('Este item j\u00E1 est\u00E1 no seu pedido.', 'success');
+    updateCartButtons();
+    return;
+  }
+  if (state.cart.length >= 20) {
+    showToast('Seu pedido pode ter no m\u00E1ximo 20 itens.', 'error');
+    return;
+  }
+  state.cart.push({
+    id,
+    titulo: String(photo.titulo || 'Item').slice(0, 160),
+    submenu_nome: String(photo.submenu_nome || '').slice(0, 120),
+  });
+  saveCart();
+  updateCartBadge();
+  renderCart();
+  updateCartButtons();
+  showToast('Item adicionado ao pedido.', 'success');
+}
+
+function removeFromCart(id) {
+  const n = Number(id);
+  const before = state.cart.length;
+  state.cart = state.cart.filter((item) => Number(item.id) !== n);
+  if (state.cart.length === before) return;
+  saveCart();
+  updateCartBadge();
+  renderCart();
+  updateCartButtons();
+}
+
+function clearCart() {
+  if (!state.cart.length) return;
+  if (!window.confirm('Limpar todos os itens do pedido?')) return;
+  state.cart = [];
+  saveCart();
+  updateCartBadge();
+  renderCart();
+  updateCartButtons();
+  setCartFeedback('', '');
+}
+
+function updateCartButtons() {
+  // Atualiza botoes nos cards
+  if (els.photoFeed) {
+    els.photoFeed.querySelectorAll('[data-cart-toggle-id]').forEach((btn) => {
+      const id = Number(btn.getAttribute('data-cart-toggle-id'));
+      const added = isInCart(id);
+      btn.classList.toggle('is-added', added);
+      btn.setAttribute('aria-pressed', added ? 'true' : 'false');
+      const label = btn.querySelector('.g-cart-btn-label');
+      const icon = btn.querySelector('.g-cart-btn-icon');
+      if (label) label.textContent = added ? 'Adicionado ao pedido' : 'Adicionar ao pedido';
+      if (icon) icon.innerHTML = added ? '&#10003;' : '&#128722;';
+    });
+  }
+  // Atualiza botao do lightbox
+  if (els.btnAddToCartLightbox && state.currentPhoto) {
+    const added = isInCart(state.currentPhoto.id);
+    els.btnAddToCartLightbox.textContent = added ? 'Adicionado ao pedido' : 'Adicionar ao pedido';
+    els.btnAddToCartLightbox.classList.toggle('is-added', added);
+  }
+}
+
+async function handleSendCartWhatsapp() {
+  setCartFeedback('', '');
+  if (!state.cart.length) {
+    setCartFeedback('Adicione ao menos um item ao pedido.', 'error');
+    return;
+  }
+  const clienteNome = String((els.cartCustomerName && els.cartCustomerName.value) || '').trim().slice(0, 80);
+  const clienteContato = String((els.cartCustomerPhone && els.cartCustomerPhone.value) || '').trim().slice(0, 40);
+  const observacao = String((els.cartNote && els.cartNote.value) || '').trim().slice(0, 300);
+  const website = String((els.cartWebsite && els.cartWebsite.value) || '').trim(); // honeypot
+  const itemIds = state.cart.map((it) => Number(it.id)).filter((n) => Number.isInteger(n) && n > 0);
+
+  if (els.btnSendCartWhatsapp) { els.btnSendCartWhatsapp.disabled = true; els.btnSendCartWhatsapp.textContent = 'Preparando...'; }
+  try {
+    const res = await fetch('/api/galeria/pedido-whatsapp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemIds, clienteNome, clienteContato, observacao, website }),
+    });
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      let msg = (data && data.error) ? String(data.error) : '';
+      if (!msg) {
+        if (res.status === 429) msg = 'Muitas tentativas em pouco tempo. Aguarde alguns minutos antes de tentar novamente.';
+        else if (res.status === 400) msg = 'N\u00E3o foi poss\u00EDvel enviar o pedido. Verifique os itens selecionados.';
+        else if (res.status === 503) msg = 'O canal de atendimento via WhatsApp ainda n\u00E3o est\u00E1 configurado no servidor.';
+        else msg = 'N\u00E3o foi poss\u00EDvel preparar o pedido. Tente novamente.';
+      }
+      setCartFeedback(msg, 'error');
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (data && data.mode === 'saved') {
+      const msg = String(data.message || 'Pedido salvo no site com sucesso!');
+      state.cart = [];
+      updateCartBadge();
+      renderCart();
+      updateCartButtons();
+      if (els.cartCustomerName) els.cartCustomerName.value = '';
+      if (els.cartCustomerPhone) els.cartCustomerPhone.value = '';
+      if (els.cartNote) els.cartNote.value = '';
+      setCartFeedback(msg, 'success');
+      showToast(msg, 'success');
+      if (isAuthenticated()) loadSavedOrders();
+      return;
+    }
+
+    const url = data && data.url ? String(data.url) : '';
+    if (!url) {
+      const msg = 'Resposta inv\u00E1lida do servidor.';
+      setCartFeedback(msg, 'error');
+      showToast(msg, 'error');
+      return;
+    }
+    setCartFeedback('Abrindo o WhatsApp...', 'success');
+    window.open(url, '_blank', 'noopener,noreferrer');
+  } catch (_err) {
+    const msg = 'N\u00E3o foi poss\u00EDvel conectar ao servidor. Tente novamente.';
+    setCartFeedback(msg, 'error');
+    showToast(msg, 'error');
+  } finally {
+    if (els.btnSendCartWhatsapp) {
+      els.btnSendCartWhatsapp.disabled = getCartCount() === 0;
+      els.btnSendCartWhatsapp.textContent = whatsappPublicoAtivo ? 'Enviar pelo WhatsApp' : 'Enviar Pedido';
+    }
+  }
+}
+
 function renderPhotoCard(p) {
   const safeTitle = escapeHtml(p.titulo || 'Sem t\u00edtulo');
   const safeDesc = escapeHtml(p.descricao || '').replace(/\n/g, '<br>');
@@ -211,6 +516,11 @@ function renderPhotoCard(p) {
   const visivel = p.submenu_id == null ? true : Number(p.submenu_visivel) !== 0;
   const hiddenBadge = (canManage && p.submenu_id != null && !visivel) ? '<span class="g-card-hidden">Oculta</span>' : '';
   const focusY = normalizeFocusY(p.foco_y);
+  const inCart = isInCart(p.id);
+  const cartBtnClass = inCart ? 'g-card-cart-btn is-added' : 'g-card-cart-btn';
+  const cartBtnLabel = inCart ? 'Adicionado ao pedido' : 'Adicionar ao pedido';
+  const cartBtnIcon = inCart ? '&#10003;' : '&#128722;';
+  const cartPressed = inCart ? 'true' : 'false';
 
   return `
   <article class="g-card ${(!visivel && canManage) ? 'is-hidden-cat' : ''}" data-photo-id="${p.id}" data-submenu-id="${p.submenu_id == null ? '' : String(p.submenu_id)}" role="button" tabindex="0" aria-label="Abrir foto ${safeTitle}">
@@ -224,6 +534,10 @@ function renderPhotoCard(p) {
       </div>
       <h3 class="g-card-title">${safeTitle}</h3>
       <p class="g-card-desc">${safeDesc || '<span class="muted">Sem descri\u00e7\u00e3o</span>'}</p>
+      <button type="button" class="${cartBtnClass}" data-cart-toggle-id="${escapeHtml(p.id)}" aria-pressed="${cartPressed}" aria-label="${cartBtnLabel}: ${safeTitle}">
+        <span class="g-cart-btn-icon" aria-hidden="true">${cartBtnIcon}</span>
+        <span class="g-cart-btn-label">${cartBtnLabel}</span>
+      </button>
     </div>
   </article>`;
 }
@@ -235,7 +549,6 @@ function renderFeed() {
   if (els.feedTitle) els.feedTitle.textContent = activeName;
   if (els.feedSub) els.feedSub.textContent = activeName === 'Geral' ? 'Todas as fotos publicadas' : `Fotos em "${activeName}"`;
   if (els.photoCount) els.photoCount.textContent = String(state.activeSubmenuId === 'all' ? totalGeral : list.length);
-  if (els.feedCount) els.feedCount.textContent = `${state.activeSubmenuId === 'all' ? totalGeral : list.length} foto${(state.activeSubmenuId === 'all' ? totalGeral : list.length) === 1 ? '' : 's'}`;
 
   if (!list.length) {
     els.photoFeed.classList.remove('is-grouped');
@@ -307,7 +620,11 @@ async function refreshAll() {
   if (state.activeSubmenuId !== 'all' && !state.submenus.some((s) => Number(s.id) === Number(state.activeSubmenuId))) {
     state.activeSubmenuId = 'all';
   }
+  syncCartWithPhotos();
   renderAll();
+  updateCartBadge();
+  renderCart();
+  updateCartButtons();
 }
 
 function setFeedback(message, type) {
@@ -427,7 +744,7 @@ function openLightbox(photo) {
     els.lightboxImage.src = photo.imagem_url || '';
     els.lightboxImage.alt = photo.titulo || 'Foto';
   }
-  if (els.lightboxSubmenu) els.lightboxSubmenu.textContent = photo.submenu_nome || 'Geral';
+  if (els.lightboxSubmenu) els.lightboxSubmenu.textContent = photo.submenu_nome || 'Sem categoria';
   if (els.lightboxTitle) els.lightboxTitle.textContent = photo.titulo || 'Sem t\u00edtulo';
   if (els.lightboxDesc) els.lightboxDesc.textContent = photo.descricao || 'Sem descri\u00e7\u00e3o.';
   if (els.lightboxDate) {
@@ -442,6 +759,13 @@ function openLightbox(photo) {
   if (els.btnDeletePhoto) {
     els.btnDeletePhoto.hidden = !canEdit;
     els.btnDeletePhoto.style.display = canEdit ? '' : 'none';
+  }
+  if (els.btnAddToCartLightbox) {
+    const added = isInCart(photo.id);
+    els.btnAddToCartLightbox.hidden = false;
+    els.btnAddToCartLightbox.style.display = '';
+    els.btnAddToCartLightbox.textContent = added ? 'Adicionado ao pedido' : 'Adicionar ao pedido';
+    els.btnAddToCartLightbox.classList.toggle('is-added', added);
   }
   openModal(els.lightboxModal);
 }
@@ -604,12 +928,83 @@ function bindEvents() {
     });
   }
 
+  if (els.btnOpenCart) els.btnOpenCart.addEventListener('click', openCartModal);
+  if (els.closeCartModal) els.closeCartModal.addEventListener('click', closeCartModal);
+  if (els.cartModal) {
+    els.cartModal.addEventListener('click', (e) => {
+      if (e.target === els.cartModal) closeCartModal();
+    });
+  }
+  if (els.btnClearCart) els.btnClearCart.addEventListener('click', clearCart);
+  if (els.btnSendCartWhatsapp) els.btnSendCartWhatsapp.addEventListener('click', handleSendCartWhatsapp);
+  if (els.btnGerarNtfy) {
+    els.btnGerarNtfy.addEventListener('click', () => {
+      const rand = Math.random().toString(36).slice(2, 10);
+      if (els.cfgNtfyTopic) els.cfgNtfyTopic.value = `vitrine-pedidos-${rand}`;
+    });
+  }
+  if (els.btnSaveWhatsappConfig) {
+    els.btnSaveWhatsappConfig.addEventListener('click', async () => {
+      if (!isAuthenticated()) return;
+      if (els.cfgWhatsappFeedback) {
+        els.cfgWhatsappFeedback.textContent = '';
+        els.cfgWhatsappFeedback.className = 'g-form-feedback';
+      }
+      try {
+        const res = await api('/api/galeria/config-whatsapp', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            whatsappNumero: (els.cfgWhatsappNumero && els.cfgWhatsappNumero.value) || '',
+            ntfyTopic: (els.cfgNtfyTopic && els.cfgNtfyTopic.value) || '',
+            mensagemPadrao: (els.cfgWhatsappMensagem && els.cfgWhatsappMensagem.value) || '',
+          }),
+        });
+        await loadWhatsappConfig();
+        if (els.cfgWhatsappFeedback) {
+          els.cfgWhatsappFeedback.textContent = res.configured
+            ? 'WhatsApp público configurado!'
+            : (res.ntfyTopic
+              ? `Notificação privada ativa no tópico "${res.ntfyTopic}" (seu WhatsApp permanece oculto).`
+              : 'Configuração salva: os pedidos ficam salvos aqui no site sem expor seu número.');
+          els.cfgWhatsappFeedback.className = 'g-form-feedback success';
+        }
+      } catch (err) {
+        if (els.cfgWhatsappFeedback) {
+          els.cfgWhatsappFeedback.textContent = err.message || 'Erro ao salvar configuração.';
+          els.cfgWhatsappFeedback.className = 'g-form-feedback';
+        }
+      }
+    });
+  }
+  if (els.cartSavedMessagesList) {
+    els.cartSavedMessagesList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-delete-saved-order]');
+      if (!btn || !isAuthenticated()) return;
+      const id = btn.getAttribute('data-delete-saved-order');
+      if (!id) return;
+      try {
+        await api(`/api/galeria/pedidos-salvos/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        loadSavedOrders();
+      } catch (err) {
+        showToast(err.message || 'Erro ao excluir mensagem.', 'error');
+      }
+    });
+  }
+  if (els.cartList) {
+    els.cartList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cart-remove]');
+      if (!btn) return;
+      removeFromCart(btn.getAttribute('data-cart-remove'));
+    });
+  }
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeLightbox();
       closeSubmenusModal();
       closePostarFotoModal();
+      closeCartModal();
     }
   });
 
@@ -692,6 +1087,21 @@ function bindEvents() {
 
   if (els.photoFeed) {
     els.photoFeed.addEventListener('click', (e) => {
+      const cartBtn = e.target.closest('[data-cart-toggle-id]');
+      if (cartBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const id = Number(cartBtn.getAttribute('data-cart-toggle-id'));
+        if (!Number.isFinite(id)) return;
+        if (isInCart(id)) {
+          removeFromCart(id);
+          showToast('Item removido do pedido.', 'success');
+        } else {
+          const photo = state.photos.find((p) => Number(p.id) === id);
+          if (photo) addToCart(photo);
+        }
+        return;
+      }
       const card = e.target.closest('[data-photo-id]');
       if (!card) return;
       const id = Number(card.getAttribute('data-photo-id'));
@@ -701,6 +1111,7 @@ function bindEvents() {
     });
     els.photoFeed.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target.closest('[data-cart-toggle-id]')) return;
       const card = e.target.closest('[data-photo-id]');
       if (!card) return;
       e.preventDefault();
@@ -708,6 +1119,26 @@ function bindEvents() {
       if (!Number.isFinite(id)) return;
       const photo = state.photos.find((p) => Number(p.id) === id);
       if (photo) openLightbox(photo);
+    });
+  }
+
+  if (els.btnAddToCartLightbox) {
+    els.btnAddToCartLightbox.addEventListener('click', () => {
+      if (!state.currentPhoto) return;
+      const id = Number(state.currentPhoto.id);
+      if (isInCart(id)) {
+        removeFromCart(id);
+        showToast('Item removido do pedido.', 'success');
+      } else {
+        addToCart(state.currentPhoto);
+      }
+      updateCartButtons();
+      // mantem lightbox aberto para continuar navegando
+      if (els.btnAddToCartLightbox) {
+        const added = isInCart(id);
+        els.btnAddToCartLightbox.textContent = added ? 'Adicionado ao pedido' : 'Adicionar ao pedido';
+        els.btnAddToCartLightbox.classList.toggle('is-added', added);
+      }
     });
   }
 }
@@ -799,7 +1230,11 @@ async function handleChangePassword(e) {
 
 async function init() {
   bindEvents();
+  loadCart();
+  updateCartBadge();
+  renderCart();
   await loadAuthState();
+  loadWhatsappConfig();
   try {
     await refreshAll();
   } catch (err) {
@@ -809,3 +1244,5 @@ async function init() {
 }
 
 init();
+
+

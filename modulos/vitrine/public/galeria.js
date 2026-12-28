@@ -331,6 +331,25 @@ async function loadWhatsappConfig() {
   }
 }
 
+function formatPedidoDataHoraBR(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '-';
+  let iso = s;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(s)) {
+    iso = s.replace(' ', 'T') + 'Z';
+  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return s;
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d).replace(',', '');
+}
+
 function formatPedidosTableRows() {
   if (!els.pedidosTableBody) return;
   const q = String((els.pedidosSearchInput && els.pedidosSearchInput.value) || '').trim().toLowerCase();
@@ -349,22 +368,25 @@ function formatPedidosTableRows() {
   }
 
   els.pedidosTableBody.innerHTML = filtrados.map((p) => {
-    const itensHtml = (p.itens || []).map((it) => `<span class="g-order-item-pill">${escapeHtml(it)}</span>`).join('');
+    const itens = (p.itens && p.itens.length) ? p.itens : ['-'];
+    const span = itens.length;
+    const dataBr = formatPedidoDataHoraBR(p.criado_em);
     const telDigits = String(p.cliente_contato || '').replace(/\D/g, '');
     const telWa = telDigits.length >= 10
       ? `<a href="https://wa.me/${telDigits.startsWith('55') ? telDigits : '55' + telDigits}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.cliente_contato)}</a>`
       : escapeHtml(p.cliente_contato || '-');
-    return `
+
+    return itens.map((it, idx) => `
       <tr>
-        <td><strong>#${escapeHtml(p.id)}</strong></td>
-        <td style="white-space:nowrap;">${escapeHtml(p.criado_em || '')}</td>
-        <td><strong>${escapeHtml(p.cliente_nome || '-')}</strong></td>
-        <td style="white-space:nowrap;">${telWa}</td>
-        <td>${itensHtml || '-'}</td>
-        <td>${escapeHtml(p.observacao || '-')}</td>
-        <td><button type="button" class="g-btn g-btn-danger g-btn-sm" data-delete-saved-order="${escapeHtml(p.id)}">Excluir</button></td>
+        ${idx === 0 ? `<td rowspan="${span}"><strong>#${escapeHtml(p.id)}</strong></td>` : ''}
+        ${idx === 0 ? `<td rowspan="${span}" style="white-space:nowrap;">${escapeHtml(dataBr)}</td>` : ''}
+        ${idx === 0 ? `<td rowspan="${span}"><strong>${escapeHtml(p.cliente_nome || '-')}</strong></td>` : ''}
+        ${idx === 0 ? `<td rowspan="${span}" style="white-space:nowrap;">${telWa}</td>` : ''}
+        <td><span class="g-order-item-pill">${escapeHtml(it)}</span></td>
+        ${idx === 0 ? `<td rowspan="${span}">${escapeHtml(p.observacao || '-')}</td>` : ''}
+        ${idx === 0 ? `<td rowspan="${span}"><button type="button" class="g-btn g-btn-danger g-btn-sm" data-delete-saved-order="${escapeHtml(p.id)}">Excluir</button></td>` : ''}
       </tr>
-    `;
+    `).join('');
   }).join('');
 }
 
@@ -391,15 +413,22 @@ function exportPedidosCsv() {
   }
   const sep = ';';
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const headers = ['ID Pedido', 'Data/Hora', 'Solicitante', 'Telefone', 'Itens Escolhidos', 'Observações'];
-  const rows = savedOrdersCache.map((p) => [
-    p.id,
-    p.criado_em || '',
-    p.cliente_nome || '',
-    p.cliente_contato || '',
-    (p.itens || []).join(' | '),
-    p.observacao || '',
-  ]);
+  const headers = ['ID Pedido', 'Data/Hora', 'Solicitante', 'Telefone', 'Item Escolhido', 'Observações'];
+  const rows = [];
+  for (const p of savedOrdersCache) {
+    const itens = (p.itens && p.itens.length) ? p.itens : [''];
+    const dataBr = formatPedidoDataHoraBR(p.criado_em);
+    for (const item of itens) {
+      rows.push([
+        p.id,
+        dataBr,
+        p.cliente_nome || '',
+        p.cliente_contato || '',
+        item,
+        p.observacao || '',
+      ]);
+    }
+  }
   const lines = [headers.map(esc).join(sep), ...rows.map((r) => r.map(esc).join(sep))];
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

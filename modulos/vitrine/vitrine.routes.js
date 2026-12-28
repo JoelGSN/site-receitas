@@ -524,10 +524,11 @@ module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disabl
         }).catch(() => {});
       }
 
+      const criadoEm = new Date().toISOString();
       const info = await dbRun(
         db,
-        'INSERT INTO vitrine_pedidos (cliente_nome, cliente_contato, observacao, itens_json, mensagem) VALUES (?, ?, ?, ?, ?)',
-        [clienteNome, clienteContato, observacao, JSON.stringify(nomes), mensagem]
+        'INSERT INTO vitrine_pedidos (cliente_nome, cliente_contato, observacao, itens_json, mensagem, criado_em) VALUES (?, ?, ?, ?, ?, ?)',
+        [clienteNome, clienteContato, observacao, JSON.stringify(nomes), mensagem, criadoEm]
       );
       return res.status(200).json({
         ok: true,

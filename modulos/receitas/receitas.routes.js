@@ -2,7 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const csv = require('csv-parser');
-const { createImageUpload, removeLocalUpload, isSafeImageUrl } = require('../../lib/upload');
+const { createImageUpload, removeLocalUpload, fileToPersistableUrl, isSafeImageUrl } = require('../../lib/upload');
 
 module.exports = function createReceitasRouter(db, { upload, rootDir = path.resolve(__dirname, '..', '..') }) {
   const router = express.Router();
@@ -49,7 +49,7 @@ module.exports = function createReceitasRouter(db, { upload, rootDir = path.reso
     const body = getBody(req);
     const remover = String(body.remover_imagem || '').trim() === '1' || String(body.remover_imagem || '').toLowerCase() === 'true';
     if (req.file && req.file.filename) {
-      return `/uploads/receitas/${req.file.filename}`;
+      return fileToPersistableUrl(req.file, '/uploads/receitas/');
     }
     if (remover) return '';
     const url = String(body.imagem_url || body.imagemUrl || '').trim();

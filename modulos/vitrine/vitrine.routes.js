@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { dbAll, dbGet, dbRun } = require('../../lib/db');
 const { createRateLimiter, getClientIp } = require('../../lib/rateLimit');
-const { createImageUpload, removeLocalUpload } = require('../../lib/upload');
+const { createImageUpload, removeLocalUpload, fileToPersistableUrl } = require('../../lib/upload');
 
 module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disableRateLimit = false }) {
   // Rate limit em memória por IP para pedido WhatsApp (máx. 8 req / 5 min)
@@ -226,7 +226,7 @@ module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disabl
       }
       if (!req.file) return res.status(400).json({ error: 'Imagem \u00e9 obrigat\u00f3ria.' });
 
-      const imagemUrl = '/uploads/galeria/' + path.basename(req.file.filename);
+      const imagemUrl = fileToPersistableUrl(req.file, '/uploads/galeria/');
       const criadoEm = new Date().toISOString();
 
       if (Number.isInteger(submenuId) && submenuId > 0) {
@@ -282,7 +282,7 @@ module.exports = function createVitrineRouter(db, { rootDir, requireAuth, disabl
         validSubmenuId = submenuId;
       }
 
-      const newImagemUrl = req.file ? ('/uploads/galeria/' + path.basename(req.file.filename)) : String(row.imagem_url || '');
+      const newImagemUrl = req.file ? fileToPersistableUrl(req.file, '/uploads/galeria/') : String(row.imagem_url || '');
       await dbRun(
         db,
         'UPDATE galeria_fotos SET titulo = ?, submenu_id = ?, descricao = ?, imagem_url = ?, foco_y = ? WHERE id = ?',

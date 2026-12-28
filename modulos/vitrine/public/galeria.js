@@ -352,6 +352,7 @@ function formatPedidoDataHoraBR(raw) {
 
 function formatPedidosTableRows() {
   if (!els.pedidosTableBody) return;
+  const tableEl = els.pedidosTableBody.closest('table');
   const q = String((els.pedidosSearchInput && els.pedidosSearchInput.value) || '').trim().toLowerCase();
   const filtrados = q
     ? savedOrdersCache.filter((p) =>
@@ -362,23 +363,40 @@ function formatPedidosTableRows() {
       )
     : savedOrdersCache;
 
+  const setTableBodiesHtml = (html) => {
+    if (!tableEl) {
+      els.pedidosTableBody.innerHTML = html;
+      return;
+    }
+    tableEl.querySelectorAll('tbody').forEach((tb) => {
+      if (tb !== els.pedidosTableBody) tb.remove();
+    });
+    els.pedidosTableBody.innerHTML = '';
+    els.pedidosTableBody.insertAdjacentHTML('afterend', html);
+  };
+
   if (!filtrados.length) {
+    if (tableEl) {
+      tableEl.querySelectorAll('tbody').forEach((tb) => {
+        if (tb !== els.pedidosTableBody) tb.remove();
+      });
+    }
     els.pedidosTableBody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;">Nenhum pedido encontrado.</td></tr>';
     return;
   }
 
-  els.pedidosTableBody.innerHTML = filtrados.map((p) => {
+  const groupsHtml = filtrados.map((p) => {
     const itens = (p.itens && p.itens.length) ? p.itens : ['-'];
     const span = itens.length;
     const dataBr = formatPedidoDataHoraBR(p.criado_em);
     const telDigits = String(p.cliente_contato || '').replace(/\D/g, '');
     const telWa = telDigits.length >= 10
-      ? `<a href="https://wa.me/${telDigits.startsWith('55') ? telDigits : '55' + telDigits}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.cliente_contato)}</a>`
+      ? `<a class="g-order-phone-link" href="https://wa.me/${telDigits.startsWith('55') ? telDigits : '55' + telDigits}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.cliente_contato)}</a>`
       : escapeHtml(p.cliente_contato || '-');
 
-    return itens.map((it, idx) => `
+    const rowsHtml = itens.map((it, idx) => `
       <tr>
-        ${idx === 0 ? `<td rowspan="${span}"><strong>#${escapeHtml(p.id)}</strong></td>` : ''}
+        ${idx === 0 ? `<td rowspan="${span}"><span class="g-order-id-badge">#${escapeHtml(p.id)}</span></td>` : ''}
         ${idx === 0 ? `<td rowspan="${span}" style="white-space:nowrap;">${escapeHtml(dataBr)}</td>` : ''}
         ${idx === 0 ? `<td rowspan="${span}"><strong>${escapeHtml(p.cliente_nome || '-')}</strong></td>` : ''}
         ${idx === 0 ? `<td rowspan="${span}" style="white-space:nowrap;">${telWa}</td>` : ''}
@@ -387,7 +405,11 @@ function formatPedidosTableRows() {
         ${idx === 0 ? `<td rowspan="${span}"><button type="button" class="g-btn g-btn-danger g-btn-sm" data-delete-saved-order="${escapeHtml(p.id)}">Excluir</button></td>` : ''}
       </tr>
     `).join('');
+
+    return `<tbody class="g-order-group">${rowsHtml}</tbody>`;
   }).join('');
+
+  setTableBodiesHtml(groupsHtml);
 }
 
 async function loadSavedOrders() {
@@ -1100,8 +1122,8 @@ function bindEvents() {
   if (els.btnRefreshPedidos) els.btnRefreshPedidos.addEventListener('click', loadSavedOrders);
   if (els.pedidosSearchInput) els.pedidosSearchInput.addEventListener('input', formatPedidosTableRows);
   if (els.btnExportPedidosCsv) els.btnExportPedidosCsv.addEventListener('click', exportPedidosCsv);
-  if (els.pedidosTableBody) {
-    els.pedidosTableBody.addEventListener('click', async (e) => {
+  if (els.pedidosAdminModal) {
+    els.pedidosAdminModal.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-delete-saved-order]');
       if (!btn || !isAuthenticated()) return;
       const id = btn.getAttribute('data-delete-saved-order');

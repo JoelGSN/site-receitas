@@ -930,27 +930,59 @@ body.page-galeria {
 }
 .g-orders-table th,
 .g-orders-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line-light);
-  text-align: left;
-  vertical-align: top;
+  padding: 11px 12px;
+  border-bottom: 1px solid #eadfd6;
+  border-right: 1px solid #f2e9e1;
+  text-align: center;
+  vertical-align: middle;
+}
+.g-orders-table th:last-child,
+.g-orders-table td:last-child {
+  border-right: none;
 }
 .g-orders-table th {
-  background: #faf7f4;
+  background: #f3e8de;
   font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
 }
-.g-orders-table tbody tr:hover { background: #fcfaf8; }
+.g-orders-table tbody.g-order-group:nth-of-type(odd) tr {
+  background: #ffffff;
+}
+.g-orders-table tbody.g-order-group:nth-of-type(even) tr {
+  background: #faf3ec;
+}
+.g-orders-table tbody.g-order-group {
+  border-bottom: 2px solid #dfd0c3;
+}
+.g-orders-table tbody.g-order-group:hover tr {
+  background: #fff7f0;
+}
+.g-order-id-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fae8df;
+  color: #b44b25;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+.g-order-phone-link {
+  color: #166534;
+  font-weight: 600;
+  text-decoration: none;
+}
+.g-order-phone-link:hover {
+  text-decoration: underline;
+}
 .g-order-item-pill {
   display: inline-block;
-  padding: 2px 8px;
-  margin: 2px 4px 2px 0;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: #f3ebe3;
+  background: #efe2d6;
   color: var(--ink);
-  font-size: 0.78rem;
-  font-weight: 500;
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
 /* Honeypot anti-bot */

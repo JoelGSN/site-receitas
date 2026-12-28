@@ -1128,83 +1128,13 @@ function escapeCsvValue(value) {
 }
 
 function downloadCsvModel() {
-  const header = ['titulo', 'categoria', 'rendimento', 'partes_json', 'imagem_url'];
-  const rows = [
-    {
-      titulo: 'Bolo Simples de Baunilha',
-      categoria: 'Bolo',
-      rendimento: '12 fatias',
-      partes_json: JSON.stringify([
-        {
-          nomeParte: 'Massa',
-          ingredientes: [
-            { ingrediente: 'Farinha de trigo', quantidade: '2', medida: 'xícara(s)' },
-            { ingrediente: 'Açúcar', quantidade: '1', medida: 'xícara(s)' },
-            { ingrediente: 'Ovos', quantidade: '3', medida: 'un' },
-            { ingrediente: 'Leite', quantidade: '1', medida: 'xícara(s)' }
-          ],
-          passos: [
-            'Misture os ingredientes secos.',
-            'Adicione os ovos e o leite e misture bem.',
-            'Asse em forno preaquecido até dourar.'
-          ]
-        }
-      ]),
-      imagem_url: ''
-    },
-    {
-      titulo: 'Pizza Caseira',
-      categoria: 'Salgado',
-      rendimento: '2 pizzas grandes',
-      partes_json: JSON.stringify([
-        {
-          nomeParte: 'Massa',
-          ingredientes: [
-            { ingrediente: 'Farinha de trigo', quantidade: '500', medida: 'g' },
-            { ingrediente: 'Água morna', quantidade: '300', medida: 'ml' },
-            { ingrediente: 'Fermento biológico seco', quantidade: '10', medida: 'g' },
-            { ingrediente: 'Sal', quantidade: '1', medida: 'colher(es) de chá' }
-          ],
-          passos: [
-            'Misture os ingredientes e sove até ficar lisa.',
-            'Deixe descansar até dobrar de volume.',
-            'Abra a massa em discos.'
-          ]
-        },
-        {
-          nomeParte: 'Recheio',
-          ingredientes: [
-            { ingrediente: 'Molho de tomate', quantidade: '200', medida: 'g' },
-            { ingrediente: 'Mussarela', quantidade: '300', medida: 'g' },
-            { ingrediente: 'Orégano', quantidade: '1', medida: 'pitada' }
-          ],
-          passos: [
-            'Espalhe o molho sobre a massa.',
-            'Cubra com mussarela e orégano.',
-            'Asse até derreter o queijo.'
-          ]
-        }
-      ]),
-      imagem_url: ''
-    }
-  ];
-
-  const lines = [header.join(';')];
-  rows.forEach((row) => {
-    lines.push(header.map((key) => escapeCsvValue(row[key])).join(';'));
-  });
-
-  const csvContent = '\uFEFF' + lines.join('\r\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url;
-  a.download = 'modelo_importacao_receitas.csv';
+  a.href = '/receitas/Gerador_Receitas_JSON_Importacao-v2.xlsx';
+  a.download = 'Gerador_Receitas_JSON_Importacao-v2.xlsx';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast('Modelo CSV baixado.', 'success');
+  showToast('Planilha modelo (.xlsx) baixada.', 'success');
 }
 
 function buildPrintIngredientTables(rows) {

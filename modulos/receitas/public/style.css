@@ -677,7 +677,7 @@ body.page-receitas {
 
 .modal {
   background: #fffdfb;
-  width: min(860px, 100%);
+  width: min(1060px, 96vw);
   margin: auto;
   border-radius: 16px;
   box-shadow: 0 20px 60px rgba(44, 36, 28, 0.16), 0 4px 12px rgba(44, 36, 28, 0.08);
@@ -685,7 +685,8 @@ body.page-receitas {
   overflow: hidden;
 }
 .modal-form {
-  max-width: 780px;
+  width: min(1060px, 96vw);
+  max-width: 1060px;
   max-height: 90vh;
   padding: 0;
   border-radius: 12px;
@@ -835,9 +836,9 @@ body.page-receitas {
   border-bottom: 1px solid var(--line);
 }
 .ing-table-form td { padding: 0 4px; vertical-align: middle; }
-.ing-table-form .col-ing { width: 50%; }
-.ing-table-form .col-qtd { width: 18%; }
-.ing-table-form .col-medida { width: 24%; }
+.ing-table-form .col-ing { width: 44%; }
+.ing-table-form .col-qtd { width: 15%; }
+.ing-table-form .col-medida { width: 34%; }
 .ing-table-form .col-acao { width: 44px; text-align: center; }
 .ing-table-form .ing-input { width: 100%; min-width: 0; }
 .ing-table-form .ing-remove { width: 36px; height: 36px; margin: 0 auto; display: inline-flex; align-items: center; justify-content: center; }

@@ -1,4 +1,4 @@
-﻿html { overflow-y: scroll; scroll-behavior: smooth; }
+html { overflow-y: scroll; scroll-behavior: smooth; }
 *, *::before, *::after { box-sizing: border-box; }
 img { display: block; max-width: 100%; }
 button { font: inherit; color: inherit; background: none; border: none; padding: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -841,7 +841,45 @@ body.page-receitas {
 .ing-table-form .col-medida { width: 34%; }
 .ing-table-form .col-acao { width: 44px; text-align: center; }
 .ing-table-form .ing-input { width: 100%; min-width: 0; }
-.ing-table-form .ing-remove { width: 36px; height: 36px; margin: 0 auto; display: inline-flex; align-items: center; justify-content: center; }
+.ing-table-form .ing-remove,
+.step-remove {
+  width: 34px;
+  height: 34px;
+  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1.5px solid #efc6c6;
+  background: #fff5f5;
+  color: #b91c1c;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.ing-table-form .ing-remove:hover,
+.step-remove:hover {
+  background: #fee2e2;
+  border-color: #dc2626;
+}
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.step-num {
+  min-width: 24px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.step-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .ing-table-form tbody tr.ing-row td { background: transparent; }
 
 @media (max-width: 720px) {
